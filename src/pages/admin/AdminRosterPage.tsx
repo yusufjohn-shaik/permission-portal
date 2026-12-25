@@ -9,6 +9,7 @@ import {
   listRoster,
   listSections,
 } from '@/lib/api';
+import { normalizePortalId, toInternalAuthEmail } from '@/lib/identity';
 import { errorMessage, formatDateOnly, formatRelative } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -70,9 +71,9 @@ export function parseCsv(text: string): CsvRow[] {
   });
 }
 
-const TEMPLATE = `email,full_name,account_type,roll_number,staff_id,department_code,year_of_study,section_name,is_active
-new.student@college.edu,New Student,student,CS2027001,,CSE,2,CSE-2A,true
-new.faculty@college.edu,New Faculty,staff,,FAC-CSE-099,CSE,,,true
+const TEMPLATE = `full_name,account_type,roll_number,employee_id,department_code,year_of_study,section_name,is_active
+New Student,student,CS2027001,,CSE,2,CSE-2A,true
+New Employee,staff,,EMP-CSE-099,CSE,,,true
 `;
 
 export function AdminRosterPage() {
@@ -85,7 +86,6 @@ export function AdminRosterPage() {
   const [importError, setImportError] = useState<string | null>(null);
 
   // Quick-add form
-  const [email, setEmail] = useState('');
   const [fullName, setFullName] = useState('');
   const [accountType, setAccountType] = useState<'student' | 'staff'>('student');
   const [roll, setRoll] = useState('');
@@ -113,7 +113,7 @@ export function AdminRosterPage() {
       if (claim === 'claimed' && !r.claimed_by) return false;
       if (claim === 'unclaimed' && r.claimed_by) return false;
       if (q) {
-        const hay = `${r.email} ${r.full_name} ${r.roll_number ?? ''} ${r.staff_id ?? ''}`.toLowerCase();
+        const hay = `${r.full_name} ${r.roll_number ?? ''} ${r.staff_id ?? ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -130,28 +130,29 @@ export function AdminRosterPage() {
   const quickAdd = async (event: React.FormEvent) => {
     event.preventDefault();
     setImportError(null);
-    if (!email.trim() || !fullName.trim() || !departmentId) {
-      setImportError('Email, full name and department are required.');
+    if (!fullName.trim() || !departmentId) {
+      setImportError('Full name and department are required.');
       return;
     }
+    const normalizedId = accountType === 'student' ? normalizePortalId(roll) : normalizePortalId(staffId);
     const entry: Record<string, unknown> = {
-      email: email.trim().toLowerCase(),
+      email: toInternalAuthEmail(normalizedId),
       full_name: fullName.trim(),
       account_type: accountType,
       department_id: departmentId,
       is_active: true,
     };
     if (accountType === 'student') {
-      entry.roll_number = roll.trim();
+      entry.roll_number = normalizedId;
       entry.section_id = sectionId || null;
-      if (!roll.trim() || !sectionId) {
+      if (!normalizedId || !sectionId) {
         setImportError('Students need a roll number and a section.');
         return;
       }
     } else {
-      entry.staff_id = staffId.trim();
-      if (!staffId.trim()) {
-        setImportError('Staff members need a staff ID.');
+      entry.staff_id = normalizedId;
+      if (!normalizedId) {
+        setImportError('Employees need an employee ID.');
         return;
       }
     }
@@ -160,7 +161,6 @@ export function AdminRosterPage() {
       const res = await adminImportRoster([entry]);
       if (res.errors.length > 0) throw new Error(res.errors[0].error);
       toast.success('Roster entry added');
-      setEmail('');
       setFullName('');
       setRoll('');
       setStaffId('');
@@ -200,12 +200,16 @@ export function AdminRosterPage() {
           ) ?? sections.find((s) => s.department_id === dept.id && s.name.toLowerCase() === row.section_name.toLowerCase());
       }
       const activeRaw = (row.is_active || 'true').toLowerCase();
+      const rowAccountType = (row.account_type || '').toLowerCase();
+      const rowRoll = row.roll_number ? normalizePortalId(row.roll_number) : null;
+      const rowEmpId = (row.employee_id || row.staff_id) ? normalizePortalId(row.employee_id || row.staff_id) : null;
+      const rowPortalId = rowAccountType === 'student' ? rowRoll : rowEmpId;
       return {
-        email: row.email,
+        email: rowPortalId ? toInternalAuthEmail(rowPortalId) : '',
         full_name: row.full_name,
-        account_type: (row.account_type || '').toLowerCase(),
-        roll_number: row.roll_number || null,
-        staff_id: row.staff_id || null,
+        account_type: rowAccountType,
+        roll_number: rowRoll,
+        staff_id: rowEmpId,
         department_id: dept?.id ?? row.department_id ?? null,
         section_id: section?.id ?? row.section_id ?? null,
         is_active: !['false', '0', 'no'].includes(activeRaw),
@@ -280,13 +284,10 @@ export function AdminRosterPage() {
                 <Field label="Full name" htmlFor="roster-name" required>
                   <Input id="roster-name" value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="e.g. Ananya Rao" />
                 </Field>
-                <Field label="College email" htmlFor="roster-email" required>
-                  <Input id="roster-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@college.edu" />
-                </Field>
                 <Field label="Account type" htmlFor="roster-type" required>
                   <Select id="roster-type" value={accountType} onChange={(e) => setAccountType(e.target.value as 'student' | 'staff')}>
                     <option value="student">Student</option>
-                    <option value="staff">Staff</option>
+                    <option value="staff">Employee</option>
                   </Select>
                 </Field>
                 <Field label="Department" htmlFor="roster-dept" required>
@@ -316,8 +317,8 @@ export function AdminRosterPage() {
                     </Field>
                   </>
                 ) : (
-                  <Field label="Staff ID" htmlFor="roster-staff-id" required className="sm:col-span-2">
-                    <Input id="roster-staff-id" value={staffId} onChange={(e) => setStaffId(e.target.value)} placeholder="e.g. FAC-CSE-012" />
+                  <Field label="Employee ID" htmlFor="roster-staff-id" required className="sm:col-span-2">
+                    <Input id="roster-staff-id" value={staffId} onChange={(e) => setStaffId(e.target.value)} placeholder="e.g. EMP-CSE-012" />
                   </Field>
                 )}
               </div>
@@ -334,8 +335,8 @@ export function AdminRosterPage() {
               <Upload className="size-4 text-slate-400" /> Bulk import (CSV)
             </CardTitle>
             <CardDescription>
-              Paste CSV with a header row. Required columns: email, full_name, account_type, department_code. Students also need roll_number, year_of_study and
-              section_name (or section_id); staff need staff_id. Existing unclaimed entries are updated.
+              Paste CSV with a header row. Required columns: full_name, account_type, department_code. Students also need roll_number, year_of_study and
+              section_name (or section_id); employees need employee_id. Existing unclaimed entries are updated.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
@@ -392,7 +393,7 @@ export function AdminRosterPage() {
             <div className="flex flex-col gap-2 sm:flex-row">
               <div className="relative">
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
-                <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, email, roll no…" className="pl-8 sm:w-64" aria-label="Search roster" />
+                <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, roll no, employee ID…" className="pl-8 sm:w-64" aria-label="Search roster" />
               </div>
               <Select value={claim} onChange={(e) => setClaim(e.target.value as typeof claim)} className="sm:w-40" aria-label="Filter by claim status">
                 <option value="all">All entries</option>
@@ -430,7 +431,7 @@ export function AdminRosterPage() {
                   <TR key={r.id} className={!r.is_active ? 'opacity-60' : undefined}>
                     <TD>
                       <p className="font-medium text-slate-900">{r.full_name}</p>
-                      <p className="text-xs text-slate-500">{r.email}</p>
+                      <p className="font-mono text-xs text-slate-500">{r.roll_number ?? r.staff_id ?? '—'}</p>
                     </TD>
                     <TD>
                       <Badge tone={r.account_type === 'student' ? 'sky' : 'violet'}>{r.account_type === 'student' ? 'Student' : 'Staff'}</Badge>

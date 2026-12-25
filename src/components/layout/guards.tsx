@@ -65,10 +65,6 @@ export function RequireAuth() {
 
   if (!auth.context) return <PageLoader label="Loading your permissions…" />;
 
-  if (!auth.context.verified) {
-    return <Navigate to="/verify-email" replace />;
-  }
-
   if (!auth.context.is_active_user || !auth.context.profile) {
     return (
       <FullPageMessage

@@ -1,24 +1,24 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { BadgeCheck, Eye, EyeOff, GraduationCap, UserPlus, Users } from 'lucide-react';
-import { supabase, siteUrl } from '@/lib/supabase';
+import { CheckCircle2, Eye, EyeOff, GraduationCap, UserPlus, Users } from 'lucide-react';
+import { supabase } from '@/lib/supabase';
+import { normalizePortalId, toInternalAuthEmail } from '@/lib/identity';
 import { AuthLayout } from './AuthLayout';
 import { Alert } from '@/components/ui/misc';
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/form';
 import { errorMessage } from '@/lib/utils';
-import { usePublicSettings } from '@/hooks/useSettings';
 
 interface Eligibility {
   eligible: boolean;
   account_type?: 'student' | 'staff' | null;
+  full_name?: string | null;
   reason?: string | null;
 }
 
 export function RegisterPage() {
   const navigate = useNavigate();
-  const settings = usePublicSettings();
-  const [email, setEmail] = useState('');
+  const [portalId, setPortalId] = useState('');
   const [checking, setChecking] = useState(false);
   const [eligibility, setEligibility] = useState<Eligibility | null>(null);
   const [password, setPassword] = useState('');
@@ -27,21 +27,49 @@ export function RegisterPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const checkEmail = async () => {
+  const verifyId = async () => {
     setError(null);
     setEligibility(null);
-    const value = email.trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
-      setError('Enter a valid email address.');
+    const normalizedId = normalizePortalId(portalId);
+    if (!normalizedId) {
+      setError('Enter your roll number (students) or employee ID (employees).');
       return;
     }
     setChecking(true);
     try {
-      const { data, error: rpcError } = await supabase.rpc('check_registration_eligibility', { p_email: value });
-      if (rpcError) throw rpcError;
-      const result = (data ?? { eligible: false, reason: 'Unable to check this email right now.' }) as unknown as Eligibility;
-      setEligibility(result);
-      if (!result.eligible) setError(result.reason ?? 'This email cannot be registered. Contact your department office.');
+      const { data, error: lookupError } = await supabase
+        .from('roster_entries')
+        .select('account_type, full_name, is_active, claimed_by')
+        .or(`roll_number.eq.${normalizedId},staff_id.eq.${normalizedId}`)
+        .maybeSingle();
+
+      if (lookupError) throw lookupError;
+      if (!data) {
+        setEligibility({
+          eligible: false,
+          reason: 'This roll number or employee ID was not found on the roster. Contact your administrator.',
+        });
+        return;
+      }
+      if (!data.is_active) {
+        setEligibility({
+          eligible: false,
+          reason: 'This roster entry is inactive. Contact your administrator.',
+        });
+        return;
+      }
+      if (data.claimed_by) {
+        setEligibility({
+          eligible: false,
+          reason: 'An account has already been created for this ID. Try signing in instead.',
+        });
+        return;
+      }
+      setEligibility({
+        eligible: true,
+        account_type: data.account_type,
+        full_name: data.full_name,
+      });
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -52,8 +80,9 @@ export function RegisterPage() {
   const handleRegister = async (event: React.FormEvent) => {
     event.preventDefault();
     setError(null);
+    const normalizedId = normalizePortalId(portalId);
     if (!eligibility?.eligible) {
-      setError('Verify your college email first.');
+      setError('Verify your roll number or employee ID first.');
       return;
     }
     if (password.length < 8) {
@@ -67,15 +96,19 @@ export function RegisterPage() {
     setSubmitting(true);
     try {
       const { data, error: signUpError } = await supabase.auth.signUp({
-        email: email.trim().toLowerCase(),
+        email: toInternalAuthEmail(normalizedId),
         password,
-        options: { emailRedirectTo: `${siteUrl}/auth/callback` },
+        options: {
+          data: {
+            portal_id: normalizedId,
+          },
+        },
       });
       if (signUpError) throw signUpError;
       if (data.session) {
         navigate('/', { replace: true });
       } else {
-        navigate(`/verify-email?email=${encodeURIComponent(email.trim().toLowerCase())}`, { replace: true });
+        navigate('/login', { replace: true });
       }
     } catch (err) {
       setError(errorMessage(err));
@@ -87,7 +120,7 @@ export function RegisterPage() {
   return (
     <AuthLayout
       title="Create your account"
-      subtitle="Registration is limited to students and staff listed on the college roster. Your administrator adds you before you sign up."
+      subtitle="Register with your student roll number or employee ID. Your administrator must add you to the roster first."
       footer={
         <>
           Already registered?{' '}
@@ -99,53 +132,49 @@ export function RegisterPage() {
     >
       <form onSubmit={handleRegister} className="space-y-4" noValidate>
         {error ? <Alert tone="error">{error}</Alert> : null}
-        <Field label="College email" htmlFor="register-email" required hint="Use the exact email address entered by the college."
-          error={eligibility && !eligibility.eligible ? undefined : null}>
+
+        <Field label="Roll number / Employee ID" htmlFor="register-portal-id" required>
           <div className="flex gap-2">
             <Input
-              id="register-email"
-              type="email"
-              autoComplete="email"
-              placeholder="you@college.edu"
-              value={email}
+              id="register-portal-id"
+              type="text"
+              autoComplete="username"
+              placeholder="e.g. CS2027001 or EMP-001"
+              value={portalId}
               onChange={(e) => {
-                setEmail(e.target.value);
-                setEligibility(null);
-              }}
-              onBlur={() => {
-                if (email.trim() && !eligibility && !checking) void checkEmail();
+                setPortalId(e.target.value);
+                if (eligibility) setEligibility(null);
               }}
               required
+              autoFocus
             />
-            <Button type="button" variant="outline" onClick={() => void checkEmail()} loading={checking}>
+            <Button type="button" variant="outline" onClick={() => void verifyId()} loading={checking}>
+              {!checking ? <CheckCircle2 /> : null}
               Verify
             </Button>
           </div>
         </Field>
 
-        {eligibility?.eligible ? (
-          <Alert tone="success" title="You are on the roster">
-            <p className="flex flex-wrap items-center gap-2">
-              {eligibility.account_type === 'student' ? (
-                <>
-                  <GraduationCap className="size-4" /> Student account found — choose a password to finish.
-                </>
-              ) : (
-                <>
-                  <Users className="size-4" /> Staff account found — choose a password to finish.
-                </>
-              )}
-            </p>
-            {settings.allowedEmailDomains.length > 0 ? (
-              <p className="mt-1 flex items-center gap-1 text-xs">
-                <BadgeCheck className="size-3.5" /> Allowed domains: {settings.allowedEmailDomains.join(', ')}
-              </p>
-            ) : null}
-          </Alert>
+        {eligibility && !eligibility.eligible ? (
+          <Alert tone="warning">{eligibility.reason ?? 'This ID is not eligible for registration.'}</Alert>
         ) : null}
 
         {eligibility?.eligible ? (
           <>
+            <Alert tone="success" title="ID verified on the roster">
+              <p className="flex flex-wrap items-center gap-2">
+                {eligibility.account_type === 'student' ? (
+                  <>
+                    <GraduationCap className="size-4" /> Student: <strong>{eligibility.full_name}</strong>
+                  </>
+                ) : (
+                  <>
+                    <Users className="size-4" /> Employee: <strong>{eligibility.full_name}</strong>
+                  </>
+                )}
+              </p>
+            </Alert>
+
             <Field label="Password" htmlFor="register-password" required hint="At least 8 characters.">
               <div className="relative">
                 <Input
@@ -184,8 +213,7 @@ export function RegisterPage() {
           </>
         ) : (
           <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs leading-relaxed text-slate-500">
-            Enter your email and choose <strong>Verify</strong> to check whether your account has been added to the roster. Once verified, you can set a
-            password. After registering you will receive a verification link by email.
+            Enter your roll number (students) or employee ID (employees) and choose <strong>Verify</strong> to check whether you are on the roster. Once verified, you can set a password and sign in right away.
           </p>
         )}
       </form>

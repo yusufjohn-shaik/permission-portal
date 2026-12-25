@@ -56,17 +56,16 @@ export function ProfilePage() {
             </span>
             <div>
               <CardTitle>{profile?.full_name}</CardTitle>
-              <CardDescription>{profile?.email}</CardDescription>
+              <CardDescription className="font-mono">{profile?.roll_number ?? profile?.staff_id ?? '—'}</CardDescription>
             </div>
           </CardHeader>
           <CardContent>
             <dl className="divide-y divide-slate-100">
-              <DetailRow label="Account type">{profile?.account_type === 'student' ? 'Student' : 'Staff'}</DetailRow>
+              <DetailRow label="Account type">{profile?.account_type === 'student' ? 'Student' : 'Employee'}</DetailRow>
               {profile?.roll_number ? <DetailRow label="Roll number">{profile.roll_number}</DetailRow> : null}
-              {profile?.staff_id ? <DetailRow label="Staff ID">{profile.staff_id}</DetailRow> : null}
+              {profile?.staff_id ? <DetailRow label="Employee ID">{profile.staff_id}</DetailRow> : null}
               <DetailRow label="Department">{profile?.department_name ?? '—'}</DetailRow>
               {profile?.section_name ? <DetailRow label="Section">{profile.section_name}</DetailRow> : null}
-              <DetailRow label="Email verified">{auth.context?.verified ? 'Yes' : 'No'}</DetailRow>
               <DetailRow label="Account status">
                 <Badge tone={profile?.is_active ? 'emerald' : 'rose'}>{profile?.is_active ? 'Active' : 'Deactivated'}</Badge>
               </DetailRow>

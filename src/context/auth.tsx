@@ -2,6 +2,7 @@ import * as React from 'react';
 import type { Session, User } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
 import type { AppRole, MyContext } from '@/lib/types';
+import { toInternalAuthEmail } from '@/lib/identity';
 import { errorMessage } from '@/lib/utils';
 
 interface AuthState {
@@ -12,7 +13,7 @@ interface AuthState {
   contextLoading: boolean;
   contextError: string | null;
   refreshContext: () => Promise<MyContext | null>;
-  signIn: (email: string, password: string) => Promise<void>;
+  signIn: (portalId: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
   hasRole: (...roles: AppRole[]) => boolean;
   primaryRole: AppRole | null;
@@ -78,8 +79,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [refreshContext]);
 
-  const signIn = React.useCallback(async (email: string, password: string) => {
-    const { error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
+  const signIn = React.useCallback(async (portalId: string, password: string) => {
+    const authEmail = toInternalAuthEmail(portalId);
+    const { error } = await supabase.auth.signInWithPassword({ email: authEmail, password });
     if (error) throw new Error(errorMessage(error));
   }, []);
 

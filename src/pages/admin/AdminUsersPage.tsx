@@ -115,12 +115,12 @@ function GrantRoleDialog({
         </DialogHeader>
         <DialogBody className="space-y-4">
           {error ? <Alert tone="error">{error}</Alert> : null}
-          <Field label="User" htmlFor="grant-user" required hint={selectedProfile ? `${selectedProfile.email} · ${selectedProfile.account_type === 'student' ? 'Student' : 'Staff'} account` : undefined}>
+          <Field label="User" htmlFor="grant-user" required hint={selectedProfile ? `${selectedProfile.roll_number ?? selectedProfile.staff_id ?? '—'} · ${selectedProfile.account_type === 'student' ? 'Student' : 'Employee'} account` : undefined}>
             <Select id="grant-user" value={userId} onChange={(e) => setUserId(e.target.value)} disabled={Boolean(presetUserId)}>
               <option value="">Select a user…</option>
               {profiles.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.full_name} — {p.email}
+                  {p.full_name} — {p.roll_number ?? p.staff_id ?? '—'}
                 </option>
               ))}
             </Select>
@@ -329,7 +329,7 @@ function UserDetailDialog({
               <Badge tone={profile.is_active ? 'emerald' : 'rose'}>{profile.is_active ? 'Active' : 'Deactivated'}</Badge>
             </DialogTitle>
             <DialogDescription>
-              {profile.email} · {profile.account_type === 'student' ? 'Student' : 'Staff'} account · Joined {formatRelative(profile.created_at)}
+              {profile.roll_number ?? profile.staff_id ?? '—'} · {profile.account_type === 'student' ? 'Student' : 'Employee'} account · Joined {formatRelative(profile.created_at)}
             </DialogDescription>
           </DialogHeader>
           <DialogBody className="space-y-5">
@@ -365,7 +365,7 @@ function UserDetailDialog({
               </div>
               <dl className="grid gap-x-6 rounded-lg border border-slate-200 p-3 sm:grid-cols-2">
                 <DetailRow label="Roll number">{profile.roll_number ?? '—'}</DetailRow>
-                <DetailRow label="Staff ID">{profile.staff_id ?? '—'}</DetailRow>
+                <DetailRow label="Employee ID">{profile.staff_id ?? '—'}</DetailRow>
                 <DetailRow label="Department">{deptById.get(profile.department_id)?.name ?? '—'}</DetailRow>
                 <DetailRow label="Section">{profile.section_id ? sectionById.get(profile.section_id)?.name ?? '—' : '—'}</DetailRow>
               </dl>
@@ -497,7 +497,7 @@ export function AdminUsersPage() {
       if (statusFilter === 'active' && !p.is_active) return false;
       if (statusFilter === 'inactive' && p.is_active) return false;
       if (q) {
-        const hay = `${p.full_name} ${p.email} ${p.roll_number ?? ''} ${p.staff_id ?? ''}`.toLowerCase();
+        const hay = `${p.full_name} ${p.roll_number ?? ''} ${p.staff_id ?? ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -561,7 +561,7 @@ export function AdminUsersPage() {
             <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
               <div className="relative min-w-0 flex-1 sm:max-w-xs">
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
-                <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, email, ID…" className="pl-8" aria-label="Search users" />
+                <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, roll no, employee ID…" className="pl-8" aria-label="Search users" />
               </div>
               <Select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value as typeof typeFilter)} className="sm:w-40" aria-label="Account type">
                 <option value="all">All types</option>
@@ -605,7 +605,7 @@ export function AdminUsersPage() {
                       <TR key={p.id}>
                         <TD>
                           <p className="font-medium text-slate-900">{p.full_name}</p>
-                          <p className="text-xs text-slate-500">{p.email}</p>
+                          <p className="font-mono text-xs text-slate-500">{p.roll_number ?? p.staff_id ?? '—'}</p>
                         </TD>
                         <TD>
                           <Badge tone={p.account_type === 'student' ? 'sky' : 'violet'}>{p.account_type === 'student' ? 'Student' : 'Staff'}</Badge>
@@ -669,7 +669,7 @@ export function AdminUsersPage() {
                       <TR key={a.id}>
                         <TD>
                           <p className="font-medium text-slate-900">{p?.full_name ?? 'Unknown user'}</p>
-                          <p className="text-xs text-slate-500">{p?.email ?? ''}</p>
+                          <p className="font-mono text-xs text-slate-500">{p?.roll_number ?? p?.staff_id ?? ''}</p>
                         </TD>
                         <TD>
                           <Badge tone={ROLE_TONES[a.role]}>{ROLE_LABELS[a.role]}</Badge>

@@ -164,10 +164,8 @@ function UserMenu() {
         <div className="absolute right-0 z-50 mt-2 w-60 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-[var(--shadow-pop)]">
           <div className="border-b border-slate-100 px-3 py-2.5">
             <p className="truncate text-sm font-medium text-slate-900">{profile?.full_name}</p>
-            <p className="truncate text-xs text-slate-500">{profile?.email}</p>
-            <p className="mt-1 text-[11px] text-slate-400">
-              {profile?.roll_number ?? profile?.staff_id ?? ''} · {roleLabel}
-            </p>
+            <p className="truncate font-mono text-xs text-slate-500">{profile?.roll_number ?? profile?.staff_id ?? '—'}</p>
+            <p className="mt-1 text-[11px] text-slate-400">{roleLabel}</p>
           </div>
           <button
             type="button"
