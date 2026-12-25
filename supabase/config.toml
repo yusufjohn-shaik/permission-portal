@@ -1,0 +1,56 @@
+# Supabase local/project configuration for the Permission Portal Edge Functions.
+# Project-level settings (database password, JWT expiry, SMTP, etc.) are managed
+# in the Supabase dashboard or via `supabase link`; this file pins the function
+# verify_jwt behaviour so deployments are reproducible.
+
+project_id = "permission-portal"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 54322
+major_version = 15
+
+[storage]
+enabled = true
+file_size_limit = "5MiB"
+# Only these MIME types may be uploaded to the private evidence bucket. The
+# analyze-evidence function re-validates the actual bytes regardless.
+allowed_mime_types = ["image/jpeg", "image/png", "image/webp", "application/pdf"]
+
+[auth]
+enabled = true
+site_url = "http://localhost:5173"
+additional_redirect_urls = ["http://localhost:5173/auth/callback", "https://your-deployed-app.vercel.app/auth/callback"]
+jwt_expiry = 3600
+enable_signup = true
+
+[auth.email]
+enable_signup = true
+enable_confirmations = true
+
+# User-authenticated functions: the platform verifies the JWT, then each
+# function additionally checks ownership/role through RLS and service-role
+# queries as needed.
+[functions.create-upload-url]
+verify_jwt = true
+
+[functions.analyze-evidence]
+verify_jwt = true
+
+[functions.get-evidence-url]
+verify_jwt = true
+
+# Worker functions: invoked by pg_cron/pg_net with the x-cron-secret header, so
+# the platform JWT check is disabled and the function authenticates the caller
+# itself (cron secret or service-role bearer token).
+[functions.process-evidence-deletions]
+verify_jwt = false
+
+[functions.send-notification]
+verify_jwt = false

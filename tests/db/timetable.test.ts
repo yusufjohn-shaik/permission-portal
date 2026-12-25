@@ -4,7 +4,6 @@ import {
   asUser,
   createOffering,
   createTestDb,
-  enrollStudent,
   expectError,
   seedWorld,
   type Db,
