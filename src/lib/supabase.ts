@@ -21,9 +21,6 @@ export const supabase = createClient<Database>(isSupabaseConfigured ? url : 'htt
     detectSessionInUrl: true,
     flowType: 'pkce',
   },
-  global: {
-    headers: { 'x-application-name': 'permission-portal' },
-  },
 });
 
 export const EVIDENCE_BUCKET = 'permission-evidence';
