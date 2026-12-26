@@ -54,7 +54,6 @@ export function RegisterPage() {
         reason: 'Unable to check this ID right now. Please try again.',
       }) as unknown as Eligibility;
       setEligibility(result);
-      if (!result.eligible) setError(result.reason ?? 'This ID is not eligible for registration.');
     } catch (err) {
       setError(errorMessage(err));
     } finally {
