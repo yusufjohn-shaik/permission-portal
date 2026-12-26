@@ -6,10 +6,6 @@ import { RequireAuth, RequireRole, HomeRedirect } from '@/components/layout/guar
 import { ConfigMissingScreen } from '@/pages/ConfigMissingScreen';
 import { LoginPage } from '@/pages/auth/LoginPage';
 import { RegisterPage } from '@/pages/auth/RegisterPage';
-import { AuthCallbackPage } from '@/pages/auth/AuthCallbackPage';
-import { VerifyEmailPage } from '@/pages/auth/VerifyEmailPage';
-import { ForgotPasswordPage } from '@/pages/auth/ForgotPasswordPage';
-import { ResetPasswordPage } from '@/pages/auth/ResetPasswordPage';
 import { StudentDashboardPage } from '@/pages/student/StudentDashboardPage';
 import { MyRequestsPage } from '@/pages/student/MyRequestsPage';
 import { RequestFormPage } from '@/pages/student/RequestFormPage';
@@ -43,10 +39,6 @@ export default function App() {
         {/* Public auth routes */}
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
-        <Route path="/auth/callback" element={<AuthCallbackPage />} />
-        <Route path="/verify-email" element={<VerifyEmailPage />} />
-        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-        <Route path="/reset-password" element={<ResetPasswordPage />} />
 
         {/* Authenticated application shell */}
         <Route element={<RequireAuth />}>

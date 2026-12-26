@@ -185,16 +185,16 @@ function SettingsEditor({ rows }: { rows: Tables<'app_settings'>[] }) {
             <CardTitle className="flex items-center gap-2">
               <Globe2 className="size-4 text-slate-400" /> College identity & access
             </CardTitle>
-            <CardDescription>Name shown across the portal and the email domains accepted at registration.</CardDescription>
+            <CardDescription>Name shown across the portal. The legacy email allow-list only affects the backwards-compatible email roster path; roll number / employee ID registration is always governed by the roster.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <Field label="College name" htmlFor="setting-college-name" required>
               <Input id="setting-college-name" value={form.college_name} onChange={(e) => update('college_name', e.target.value)} maxLength={120} />
             </Field>
             <Field
-              label="Allowed email domains"
+              label="Legacy allowed email domains"
               htmlFor="setting-domains"
-              hint="One domain per line (for example college.edu). Leave empty to rely on roster entries only."
+              hint="Used only for the legacy email-registration path. Roll number / employee ID registration does not use email."
             >
               <Textarea
                 id="setting-domains"

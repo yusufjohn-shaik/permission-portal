@@ -385,9 +385,21 @@ export async function adminUpdateProfile(input: {
   return unwrap(res);
 }
 
+export async function registerAccount(portalId: string, password: string) {
+  return callFunction<{ ok: true; portal_id: string; account_type: 'student' | 'staff' | null; full_name: string | null }>(
+    'register-account',
+    { portal_id: portalId, password },
+  );
+}
+
 export async function adminImportRoster(entries: Record<string, unknown>[]) {
   const res = await supabase.rpc('admin_import_roster', { p_entries: entries as any });
-  return unwrap(res) as { inserted: number; updated: number; skipped: number; errors: Array<{ row: number; email: string; error: string }> };
+  return unwrap(res) as {
+    inserted: number;
+    updated: number;
+    skipped: number;
+    errors: Array<{ row: number; portal_id?: string; email?: string; error: string }>;
+  };
 }
 
 export async function adminRetryEvidenceDeletion(jobId: string) {

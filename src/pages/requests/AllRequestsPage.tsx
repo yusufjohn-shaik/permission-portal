@@ -134,7 +134,7 @@ export function AllRequestsPage({ adminMode = false }: { adminMode?: boolean }) 
                   <TR key={r.id}>
                     <TD>
                       <p className="font-medium text-slate-900">{r.student?.full_name ?? '—'}</p>
-                      <p className="text-xs text-slate-500">{r.student?.roll_number ?? r.student?.email ?? ''}</p>
+                      <p className="text-xs text-slate-500">{r.student?.roll_number ?? '—'}</p>
                     </TD>
                     <TD className="max-w-xs">
                       <Link to={`/requests/${r.id}`} className="font-medium text-slate-900 hover:text-brand-700 hover:underline">

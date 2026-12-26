@@ -1,94 +1,87 @@
 # Build Status
 
-Last updated: 2026-12-25
+Last updated: 2026-12-26
 
-This file records what has been built and **actually verified** in this environment, and what still needs verification against a real Supabase project. See `README.md` for usage and `docs/DEPLOYMENT.md` for production setup.
+This file records what has been built and **actually verified**, both locally and on the live deployment. See `README.md` for usage and `docs/DEPLOYMENT.md` for production setup.
 
-## Environment constraints
+## Live deployment (2026-12-26)
 
-* No real Supabase project, service key, AI provider key, Resend key, Vercel token, Docker daemon or Deno binary was available.
-* Database migrations, RLS, RPCs and worker RPCs were tested against a real local **PostgreSQL 18.3** server (port 55432) using the test-only shim `supabase/tests/shim.sql` (`auth.users`, `auth.uid()`, `storage.buckets/objects`, roles `anon/authenticated/service_role`).
-* Edge Function entrypoints were written for the Supabase Deno runtime but could not be deployed or executed here; their pure core modules are covered by Vitest unit tests with mocked fetch/storage/DB. `_shared/supabase.ts` (npm:@supabase/supabase-js@2 + Deno.env) is not unit-tested.
-* Frontend was verified with TypeScript, ESLint and a production Vite build; no browser/end-to-end tests were run against a live backend.
+* **Backend:** Supabase project `qrrgxqtsoeaqpiklnrvq` — https://qrrgxqtsoeaqpiklnrvq.supabase.co (dashboard: https://supabase.com/dashboard/project/qrrgxqtsoeaqpiklnrvq)
+* **Frontend:** Vercel production — https://permission-portal-coral.vercel.app
+* **Migrations:** all 8 migrations applied remotely (`20261225000100` … `20261226000100_portal_id_identity.sql`).
+* **Edge Functions deployed:** `register-account`, `create-upload-url`, `analyze-evidence`, `get-evidence-url`, `process-evidence-deletions`, `send-notification` (`register-account` + workers have `verify_jwt = false`; user functions require JWT).
+* **Portal-ID identity:** students sign in with roll numbers like `25B11CS000`; staff with a 1-4 digit employee ID. Login derives the internal Auth email `<id>@portal.internal`; no user-facing email/SMTP is required. Default password `aditya@1234` is prefilled on registration and changeable from My profile.
+* **Admin bootstrap:** default staff ID migrated from `ADMIN-0001` to `0001`; account `0001` was registered through the live `register-account` Edge Function, confirmed, signed in successfully, and granted `super_admin` via `bootstrap_super_admin('0001')`. `get_my_context` returned `verified: true`, `is_super_admin: true`, roles `faculty` + `super_admin`.
+* **Cron + Vault:** pg_cron jobs active (`permission-portal-process-evidence-deletions` every 5 min, `permission-portal-send-notifications` every minute). Vault secrets `project_url` and `permission_portal_cron_secret` created; `CRON_SECRET` rotated on the functions to match. Both worker functions returned HTTP 200 with the cron secret; `invoke_edge_function('process-evidence-deletions')` queued a pg_net request successfully.
+* **Optional integrations:** `AI_PROVIDER=none` and `EMAIL_PROVIDER=none` (in-app notifications work; email outbox stays pending/skipped until Resend keys are configured; AI analysis is disabled until OpenAI/Gemini keys are configured).
 
 ## Verification summary
 
 | Check | Command | Result |
 | --- | --- | --- |
 | TypeScript (strict, project refs) | `npm run typecheck` | ✅ 0 errors |
-| ESLint | `npm run lint` | ✅ 0 errors, 18 warnings (see below) |
-| Production build | `npm run build` | ✅ built (JS 729.75 kB / 213.17 kB gzip, CSS 43.86 kB / 8.60 kB gzip) |
-| Unit tests | `npm run test:unit` | ✅ 9 files, 69 tests passed |
-| Database integration tests | `npm run test:db` | ✅ 7 files, 88 tests passed (local PostgreSQL 55432) |
-| Live Edge Functions (Deno) | — | ❌ Not run (no Deno/Supabase project) |
-| Live Supabase Auth/Storage/Realtime/Cron/Vault | — | ❌ Not run (no credentials) |
-| Live AI provider call | — | ❌ Not run (adapter tested with mocked fetch only) |
-| Live Resend delivery | — | ❌ Not run (adapter tested with mocked fetch only) |
-| Browser E2E flow | — | ❌ Not run |
+| ESLint | `npm run lint` | ✅ 0 errors, 18 warnings (non-blocking) |
+| Production build | `npm run build` | ✅ built (JS ~729 kB / ~213 kB gzip, CSS ~44 kB / ~8.6 kB gzip) |
+| Unit tests | `npm run test:unit` | ✅ 10 files, 74 tests passed |
+| Database integration tests | `npm run test:db` | ✅ 8 files, 93 tests passed (local PostgreSQL 18.3 on 55432) |
+| Live Supabase DB migrations | `supabase db push --remote` | ✅ 8/8 applied |
+| Live Edge Functions (Deno) | deployed via CLI | ✅ 6 deployed; `register-account`, `send-notification`, `process-evidence-deletions` exercised live; upload/analyze/get-url require a student/evidence session for end-to-end QA |
+| Live Auth registration/sign-in | curl + `get_my_context` | ✅ portal-ID admin account created, signed in, verified super admin |
+| Live pg_cron / Vault / pg_net | `cron.job`, `invoke_edge_function` | ✅ schedules active and invocation queued |
+| Vercel production | `vercel --prod` | ✅ deployed at https://permission-portal-coral.vercel.app |
+| Live AI provider call | — | ❌ Not run (no provider key; adapter tested with mocked fetch) |
+| Live Resend delivery | — | ❌ Not run (no provider key; adapter tested with mocked fetch) |
+| Browser E2E flow | — | ❌ Not run (static checks + live API smoke tests only) |
+
+## Environment constraints
+
+* No local Docker daemon or Deno binary; migrations/RLS/RPCs are tested against a real local **PostgreSQL 18.3** server using the test-only shim `supabase/tests/shim.sql` (`auth.users`, `auth.uid()`, `storage.buckets/objects`, roles `anon/authenticated/service_role`).
+* Edge Function pure modules are unit-tested with mocked fetch/storage/DB; live deployment uses the hosted Deno runtime.
+* Browser-level manual QA of every page and role flow is still recommended against the live deployment.
 
 ## Phase-by-phase status
 
 ### Phase 1 — Database foundation ✅
-* `20261225000100_foundation.sql`: enums, 26 tables (identity, roster, catalogue, settings, holidays, requests, steps, evidence, reviews, events, deletion jobs, notification outbox, audit, courses/offerings/enrolments/assignments/slots/sessions/attendance), constraints, indexes, updated_at and append-only triggers.
-* `20261225000200_functions.sql`: identity/scope helpers, workflow RPCs (`save_permission_draft`, `update_permission_request`, `submit_permission_request`, `withdraw_permission_request`, `decide_permission_request`, `admin_override_request`), evidence RPCs (`authorize_evidence_upload`, `get_evidence_access`, `remove_evidence`), attendance/session RPCs, admin RPCs (`admin_update_profile`, `admin_set_user_active`, `admin_grant_role`, `admin_revoke_role`, `admin_import_roster`, `admin_retry_evidence_deletion`, `admin_retry_notification`, `admin_dashboard_stats`), `get_my_context`, `get_public_settings`, `mark_notification_read`, `check_registration_eligibility`, bootstrap functions, audit triggers.
-* `20261225000300_rls_storage.sql`: RLS on every public table, grants, policies, private bucket + upload policy, function privileges.
-* `20261225000400_views.sql`: `faculty_permission_visibility` (security_invoker).
-* `20261225000500_seed.sql`: 11 settings, 9 permission types, dynamic fields, default policies (all `notify_only`).
-* `20261225000600_realtime_cron.sql`: Realtime publication (guarded), `invoke_edge_function` with Vault/pg_net, pg_cron schedules (guarded).
-* `20261225000700_worker_rpcs.sql`: service-role worker RPCs.
-* Generated TypeScript DB types (`src/types/database.ts`) from the local migrated database with `supabase gen types`.
+* `20261225000100_foundation.sql`: enums, 26 tables, constraints, indexes, updated_at and append-only triggers.
+* `20261225000200_functions.sql`: identity/scope helpers, workflow RPCs, evidence RPCs, attendance/session RPCs, admin RPCs, `get_my_context`, `get_public_settings`, `mark_notification_read`, eligibility check, bootstrap functions, audit triggers.
+* `20261225000300_rls_storage.sql`: RLS on every public table, grants, policies, private `permission-evidence` bucket + upload policy, function privileges.
+* `20261225000400_views.sql`: `faculty_permission_visibility` (security_invoker, interval overlap with effective teacher).
+* `20261225000500_seed.sql`: 11 settings, 9 permission categories, dynamic fields, default approval policies (all `notify_only`).
+* `20261225000600_realtime_cron.sql`: Realtime publication, `invoke_edge_function` with Vault/pg_net, pg_cron schedules.
+* `20261225000700_worker_rpcs.sql`: service-role worker RPCs (evidence stored/invalid, notification claim/complete/fail, deletion claim/complete/fail).
+* `20261226000100_portal_id_identity.sql`: portal-ID helpers, `check_portal_id_eligibility` public RPC, roll-number/employee-ID onboarding trigger, derived `@portal.internal` identifiers, roster import validation + derived emails, unique roll/staff indexes, bootstrap functions updated for employee IDs, default admin migrated to `0001`.
 
 ### Phase 2 — Database tests ✅
-`npx vitest run tests/db` → **7 files / 88 tests passed**:
+`npm run test:db` → **8 files / 93 tests passed**:
+* `portal_identity.test.ts` (5) — eligibility by roll/employee ID, format validation, student/staff portal onboarding, internal email derivation, metadata mismatch, invalid/unknown/inactive rejection, duplicate claim protection.
 * `workflow.test.ts` (13) — draft/submit/edit locks/threshold escalation/non-escalation/rejection remarks/withdraw/admin override/notifications/policy snapshot.
-* `onboarding.test.ts` (13) — bootstrap, roster eligibility, domain allow-list, claimed entries, staff/student roles, deactivation, role grant/revoke, roster import.
+* `onboarding.test.ts` (13) — legacy email path, bootstrap, roster eligibility, claimed entries, staff/student roles, deactivation, role grant/revoke, portal-ID roster import, new bootstrap flow.
 * `security.test.ts` (25) — table grant/RLS restrictions, role/scope checks, cross-department and cross-category isolation, draft privacy, faculty privacy, audit immutability, no self-escalation, active/verified checks.
-* `evidence.test.ts` (14) — upload authorisation, limits, MIME checks, paths, stored/invalid marking, signed access authorisation, final-approval immediate deletion queue, rejected/withdrawn retention queue, deletion job completion/failure/retry, audit scrub.
-* `attendance.test.ts` (10) — treatment restrictions (`notify_only`/`od_eligible`/`excused_absence`), faculty-of-session check, session overlap, cancellation, unique per session, approval vs attendance separation.
-* `timetable.test.ts` (8) — sessions generation (weekends/holidays), cancellation/substitution, faculty visibility interval overlap with effective teacher, reassignment.
+* `evidence.test.ts` (14) — upload authorisation, limits, MIME checks, paths, stored/invalid marking, signed access authorisation, deletion queues, completion/failure/retry, audit scrub.
+* `attendance.test.ts` (10) — treatment restrictions, faculty-of-session check, session overlap, cancellation, unique per session, approval vs attendance separation.
+* `timetable.test.ts` (8) — sessions generation, cancellation/substitution, faculty visibility interval overlap with effective teacher, reassignment.
 * `workers.test.ts` (5) — worker evidence stored/invalid RPCs, notification claim/complete/fail backoff, privilege checks.
 
-### Phase 3 — Frontend ✅ (static verification only)
-* Config/infra: `vite.config.ts`, `tsconfig*.json`, `eslint.config.js`, `vercel.json`, `index.html`, `.env.example`, `src/index.css`, `src/types/database.ts`, generated DB types.
-* Library: `supabase.ts` (config-missing mode + anon client), typed `api.ts` wrappers for all RPCs/tables/edge functions, timezone-aware `utils.ts`, `format.ts`.
-* Auth: `AuthProvider`/`useAuth` with `get_my_context`; Login, Register (eligibility check + roster rules), AuthCallback, VerifyEmail, ForgotPassword, ResetPassword, AuthLayout, ConfigMissingScreen.
-* Components: hand-written UI primitives, status badges, EvidencePreviewDialog (signed URL fetch + refresh), AiReviewCard (advisory framing), ReviewActionDialog (remarks validation), AppShell (responsive drawer, nav, settings-aware branding, notification bell with unread count, realtime invalidation).
-* Student pages: dashboard, my requests, request form (dynamic fields per category, timezone conversion, edit mode, duration preview, validation).
-* Shared/request pages: RequestDetailPage (timeline, steps, evidence upload/remove/preview, reviews, attendance outcomes, withdraw, review actions, admin override), AllRequestsPage (filters), ReviewQueuePage, FacultyDashboardPage (privacy-limited visibility + attendance outcome recording), NotificationsPage, ProfilePage, Forbidden, NotFound.
-* Admin pages (12): Overview, Categories (types + fields + policies), Roster (single + CSV import), Users & roles (profile edit, role grant/revoke, activate/deactivate), Academics, Courses & offerings, Offering detail (enrolment, faculty assign/reassign, timetable slots, session generation/cancel/substitute), Evidence deletion jobs (retry), Notification outbox (retry), Attendance records (read-only), Audit log (filters + metadata expansion), Settings (all 11 keys with validation).
-* `npm run typecheck`: clean. `npm run build`: succeeds. `npm run lint`: 0 errors.
+### Phase 3 — Frontend ✅
+* Config/infra: `vite.config.ts`, `tsconfig*.json`, `eslint.config.js`, `vercel.json`, `index.html`, `.env.example`, `src/index.css`, generated DB types, `src/lib/identity.ts`.
+* Auth: `AuthProvider`/`useAuth` with `get_my_context`; Login and Register are roll-number / employee-ID based via internal `@portal.internal` identifiers; Register calls the public `register-account` Edge Function, prefills default password `aditya@1234`, and signs the user in. Change password is in **My profile**. Legacy email verification/reset pages were removed.
+* Student, review, faculty and admin pages as previously listed (12 admin pages including catalogue/fields/policies, roster single + CSV with ID formats, users/roles, academics, courses/offerings/timetable, evidence deletion jobs, notifications, attendance records, audit log, settings).
+* UI shows roll numbers / employee IDs instead of emails where identity is displayed.
 
-### Phase 4 — Edge Functions ✅ code + unit tests; ❌ live deployment not run
+### Phase 4 — Edge Functions ✅
 * `supabase/config.toml` pins `verify_jwt` per function.
-* `_shared/`: `http.ts`, `worker-auth.ts`, `file-validation.ts`, `ai.ts`, `email-templates.ts`, `resend.ts`, `evidence-analysis.ts`, `deletion-processor.ts`, `notification-processor.ts`, `supabase.ts`.
-* Entrypoints: `create-upload-url`, `analyze-evidence`, `get-evidence-url`, `process-evidence-deletions`, `send-notification`.
-* Unit tests (`tests/unit/`, 9 files / 69 tests): timezone/format helpers, magic-byte validation/hash/base64, AI adapters/normalisation (OpenAI image + PDF paths, Gemini, error handling, prompt rules), email templates/escaping, worker auth constant-time checks, evidence analysis orchestration (10 cases), deletion processor (6), notification processor (5), Resend adapter (6).
+* `_shared/`: `http.ts`, `worker-auth.ts`, `portal-identity.ts`, `file-validation.ts`, `ai.ts`, `email-templates.ts`, `resend.ts`, `evidence-analysis.ts`, `deletion-processor.ts`, `notification-processor.ts`, `supabase.ts`.
+* Entrypoints: `register-account`, `create-upload-url`, `analyze-evidence`, `get-evidence-url`, `process-evidence-deletions`, `send-notification`.
+* Unit tests (`tests/unit/`, 10 files / 74 tests): portal identity, timezone/format helpers, magic-byte validation/hash/base64, AI adapters/normalisation, email templates/escaping, worker auth constant-time checks, evidence analysis orchestration, deletion processor, notification processor, Resend adapter.
 
 ### Phase 5 — Documentation ✅
 * `README.md`, `BUILD_STATUS.md`, `docs/DEPLOYMENT.md`, `docs/ARCHITECTURE.md`, `docs/SECURITY.md`, `.env.example`.
 
-## ESLint warnings (0 errors, 18 warnings — non-blocking)
+## Known notes / remaining optional work
 
-* `react-refresh/only-export-components` (4): `NotificationBell.tsx` (exports query key helper), `button.tsx` (exports `buttonVariants`), `auth.tsx` (exports `useAuth`), `AdminRosterPage.tsx` (exports `parseCsv` for reuse/tests).
-* `react-hooks/exhaustive-deps` (13): admin pages using `data ?? []` inline before `useMemo` in Academics, Courses, OfferingDetail, Roster, Users.
-* `react-hooks/incompatible-library` (1): React Hook Form `watch()` in `RequestFormPage` (React Compiler skips memoising that component; behaviour is correct).
-* `react-refresh` / `preserve-caught-error` etc.: all error-level rules pass.
-
-## Not verified / needs real credentials
-
-1. `supabase db push` against a hosted project (migration 0006 pg_cron/pg_net/Vault branches and the storage bucket creation on real Supabase).
-2. Auth flows: registration email confirmation, verification link redirect, password reset redirect, custom SMTP.
-3. Storage: creating signed upload URLs, browser `uploadToSignedUrl`, service-role download, signed download URLs, object removal.
-4. Edge Functions deployed on Deno (imports from `npm:@supabase/supabase-js@2`, `Deno.serve`, CORS preflight in the hosted runtime, function timeout for AI calls).
-5. Live AI provider requests (model names/endpoints may need adjusting to the account's available models; `OPENAI_MODEL`/`GEMINI_MODEL` are configurable).
-6. Live Resend delivery and sender-domain verification.
-7. Realtime invalidation in the browser, pg_cron → pg_net → function invocations, Vault secret reads.
-8. Browser-level manual QA of all pages and role-guarded routes (only static/type/build checks were possible here).
-9. `supabase/functions/_shared/supabase.ts` and the five entrypoint files were checked by ESLint (Deno globals configured) and `tsc` does not cover them (Deno types unavailable); runtime syntax/behaviour needs `supabase functions deploy` or `deno check`.
-
-## Known functional notes
-
-* If `analyze-evidence` is interrupted after marking an upload stored with `ai_status = pending`, the row stays `pending` until re-analysis; reviewers should treat the file manually. Re-invoking `analyze-evidence` on a stored row is idempotent and returns the existing state.
-* If `EMAIL_PROVIDER` is not configured, `send-notification` deliberately leaves outbox rows `pending` and returns `skipped` (in-app notifications still work). Configure Resend to drain them.
-* Bucket `file_size_limit` is 5 MiB from migration 0003; raising `max_upload_size_bytes` in Settings above 5 MiB also requires raising the bucket limit.
-* The `dist/` folder is a local build artifact and is git-ignored.
+1. **Browser QA:** manually walk through admin, coordinator, deputy HOD, faculty and student flows in the deployed Vercel app against the live Supabase project.
+2. **AI provider:** set `AI_PROVIDER=openai` or `gemini` plus the matching key/model secret to enable advisory evidence analysis.
+3. **Email delivery:** in-app notifications work now. To also send email, set `EMAIL_PROVIDER=resend`, `RESEND_API_KEY`, verified `EMAIL_FROM`, and configure recipients' emails; portal-ID accounts currently have internal `@portal.internal` addresses, so email delivery would need an explicit contact-email model if required.
+4. **Default password:** registration prefills `aditya@1234` as requested; users should change it from My profile. Admin password resets are not automated — a super admin can re-provision via SQL/Admin API if needed.
+5. **Storage bucket limit:** bucket `file_size_limit` is 5 MiB; raising `max_upload_size_bytes` in Settings above 5 MiB also requires raising the bucket limit.
+6. **ESLint warnings:** 18 non-blocking warnings (17 hooks dependency warnings, 1 React Hook Form compiler note); 0 errors.

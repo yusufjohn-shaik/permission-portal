@@ -584,7 +584,7 @@ export function AdminUsersPage() {
               </div>
             ) : filtered.length === 0 ? (
               <div className="p-5">
-                <EmptyState icon={<Users className="size-5" />} title={profiles.length === 0 ? 'No registered users yet' : 'No users match these filters'} description={profiles.length === 0 ? 'People appear here after they register with a roster email and verify it.' : 'Try another search or filter.'} />
+                <EmptyState icon={<Users className="size-5" />} title={profiles.length === 0 ? 'No registered users yet' : 'No users match these filters'} description={profiles.length === 0 ? 'People appear here after they register on the roster with their roll number or employee ID.' : 'Try another search or filter.'} />
               </div>
             ) : (
               <Table>

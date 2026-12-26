@@ -1077,10 +1077,13 @@ isOneToOne: false
 { Args: { "p_filename": string,"p_mime_type": string,"p_request_id": string,"p_size_bytes": number }; Returns: Json
                            },
 "bootstrap_college":
-{ Args: { "p_admin_email": string,"p_admin_name": string,"p_ay_end": string,"p_ay_name": string,"p_ay_start": string,"p_college_name": string,"p_dept_code": string,"p_dept_name": string }; Returns: Json
+{ Args: { "p_admin_name": string,"p_admin_staff_id": string,"p_ay_end": string,"p_ay_name": string,"p_ay_start": string,"p_college_name": string,"p_dept_code": string,"p_dept_name": string }; Returns: Json
                            },
 "bootstrap_super_admin":
-{ Args: { "p_email": string }; Returns: Json
+{ Args: { "p_identifier": string }; Returns: Json
+                           },
+"check_portal_id_eligibility":
+{ Args: { "p_identifier": string }; Returns: Json
                            },
 "check_registration_eligibility":
 { Args: { "p_email": string }; Returns: Json

@@ -407,7 +407,7 @@ export function AdminOfferingDetailPage() {
                         <div className="min-w-0">
                           <p className="truncate text-sm font-medium text-slate-800">{p?.full_name ?? 'Unknown student'}</p>
                           <p className="text-xs text-slate-500">
-                            {p?.roll_number ?? '—'} · {p?.email ?? ''}
+                            {p?.roll_number ?? '—'}
                           </p>
                         </div>
                         <Button size="sm" variant="ghost" className="shrink-0 text-rose-600 hover:bg-rose-50" onClick={() => void unenroll(e.id)} disabled={busy}>
@@ -436,7 +436,7 @@ export function AdminOfferingDetailPage() {
                       <option value="">Select staff member…</option>
                       {availableFaculty.map((s) => (
                         <option key={s.id} value={s.id}>
-                          {s.full_name} ({s.staff_id ?? s.email})
+                          {s.full_name} ({s.staff_id ?? '—'})
                         </option>
                       ))}
                     </Select>
@@ -465,7 +465,7 @@ export function AdminOfferingDetailPage() {
                               {a.is_primary ? <Badge tone="emerald">Primary</Badge> : null}
                             </p>
                             <p className="text-xs text-slate-500">
-                              {p?.staff_id ?? p?.email ?? ''} · assigned {formatDateOnly(a.assigned_at.slice(0, 10))}
+                              {p?.staff_id ?? '—'} · assigned {formatDateOnly(a.assigned_at.slice(0, 10))}
                               {hasSlots ? ' · owns active timetable slots' : ''}
                             </p>
                           </div>
@@ -512,7 +512,7 @@ export function AdminOfferingDetailPage() {
                         <option value="">Select…</option>
                         {staff.filter((s) => s.id !== reFrom).map((s) => (
                           <option key={s.id} value={s.id}>
-                            {s.full_name} ({s.staff_id ?? s.email})
+                            {s.full_name} ({s.staff_id ?? '—'})
                           </option>
                         ))}
                       </Select>

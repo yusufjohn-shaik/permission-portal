@@ -12,7 +12,7 @@ This document describes how the system enforces authorisation, privacy and data 
 
 ## 2. Authentication & onboarding
 
-* Supabase Auth issues JWTs. The frontend authenticates with email + password (PKCE flow), handles verification callbacks and password reset.
+* Supabase Auth issues JWTs. Users authenticate with their student roll number (`25B11<DEPT><NNN>`) or employee ID (1-4 digits) plus password; the frontend derives a deterministic internal identifier `<id>@portal.internal` for Supabase Auth. New accounts default to password `aditya@1234` and can change it from My profile.
 * `auth.users` insert trigger `app.handle_new_user()` creates the profile only when:
   * the email matches an **active, unclaimed roster entry**,
   * the domain passes `allowed_email_domains` (empty list = roster-only).
@@ -21,7 +21,7 @@ This document describes how the system enforces authorisation, privacy and data 
 * `app.is_verified()` requires `auth.users.email_confirmed_at is not null`; `app.is_active_user()` additionally requires an active profile. Most RLS policies and all RPCs require `app.is_active_user()`.
 * Deactivated users (`profiles.is_active = false` via `admin_set_user_active` with recorded reason) lose access through RLS/RPC checks even if their JWT is still valid.
 * **No self-assignment:** `role_assignments` has no INSERT/UPDATE grant for authenticated users; role grants/revokes happen only through `admin_grant_role`/`admin_revoke_role` (active super admin only, audited) or `bootstrap_super_admin` (DB owner only).
-* `bootstrap_college` / `bootstrap_super_admin` have no EXECUTE grants to `anon`, `authenticated` or `service_role`; they are run by the database owner only. `bootstrap_super_admin` refuses if an active super admin exists and requires a verified staff account with an allowed domain.
+* `bootstrap_college` / `bootstrap_super_admin` have no EXECUTE grants to `anon`, `authenticated` or `service_role`; they are run by the database owner only. `bootstrap_super_admin` refuses if an active super admin exists and requires a verified staff account (portal-ID accounts are confirmed at creation; a legacy email account must pass the allowed-domain check).
 
 ## 3. Role & scope enforcement
 
@@ -89,7 +89,7 @@ These items are intentionally listed rather than hidden:
 1. **Live platform verification pending.** RLS/RPC logic is tested against PostgreSQL with a shim; real Supabase JWT handling, Storage signed URLs, Auth email delivery, Realtime, pg_cron/pg_net and Vault were not exercised here. Complete the checklist in `docs/DEPLOYMENT.md` §8 before go-live.
 2. **No Content-Security-Policy header** is set in `vercel.json` (an inline style script would need auditing for a nonce-based CSP). Consider adding a CSP at the host/CDN or via a Vercel rewrite header once verified.
 3. **No server-side rate limiting on Edge Functions.** Supabase's built-in limits apply; add a gateway/WAF rate limit for `analyze-evidence` and `create-upload-url` if abuse is a concern. AI calls are billed per use and are only triggered after an authenticated student uploads a valid file within configured limits.
-4. **Registration pre-check enumeration.** `check_registration_eligibility` reveals whether an email is on the roster (a deliberate UX trade-off); the registration trigger enforces the same rule. If roster privacy matters, remove the pre-check or return a generic message.
+4. **Registration pre-check enumeration.** `check_portal_id_eligibility` reveals whether a roll number/employee ID is on the roster and its full name for eligible IDs (a deliberate UX trade-off), and the public `register-account` endpoint can be called by anyone with a valid unclaimed roster ID. If roster privacy matters, remove full-name/eligible details or require admin invitation codes.
 5. **AI analysis may still hold `ai_status = pending`** if the function is interrupted mid-call; this is advisory only and shown as pending. Add a periodic sweeper if you want stale pending analyses reset.
 6. **Email provider is Resend-only out of the box** (plus disabled mode). Adding SMTP or another API provider requires a small adapter in `supabase/functions/_shared/resend.ts`/`notification-processor.ts` wiring.
 7. **Service-role bearer accepted for workers.** In addition to `x-cron-secret`, a caller holding the service-role key is accepted, since that key already grants full database access.

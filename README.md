@@ -4,7 +4,7 @@ A production-oriented permission portal for colleges: students request permissio
 
 Built with **React + TypeScript + Vite + Tailwind CSS v4 + TanStack Query + React Hook Form + Zod** on the frontend and **Supabase (PostgreSQL, Auth, Storage, Edge Functions, Realtime, pg_cron/pg_net)** on the backend.
 
-> **Status:** database schema, RLS, workflow RPCs, 88 database integration tests, 69 unit tests, the frontend (30 pages across auth, student, review, faculty and admin areas) and the five Edge Function entrypoints are implemented and pass `typecheck`, `lint`, `build`, unit tests and local PostgreSQL tests. Live Supabase, Storage, Auth email, AI provider and Resend calls have **not** been exercised against real cloud credentials in this environment — see [BUILD_STATUS.md](./BUILD_STATUS.md) and [docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md).
+> **Status:** database schema, RLS, workflow RPCs, 93 database integration tests, 74 unit tests, the frontend (auth, student, review, faculty and admin areas) and six Edge Function entrypoints are implemented and pass `typecheck`, `lint`, `build` and local PostgreSQL tests. The Supabase backend (migrations, functions, portal-ID registration, admin bootstrap, Vault/cron workers) and Vercel frontend are deployed and live; see [BUILD_STATUS.md](./BUILD_STATUS.md) for verified checks and remaining optional integrations (AI provider / Resend keys).
 
 ---
 
@@ -19,6 +19,14 @@ Built with **React + TypeScript + Vite + Tailwind CSS v4 + TanStack Query + Reac
 | **Coordinator** | Reviews requests in their department (optionally scoped to assigned permission types), approves or rejects with mandatory rejection remarks. |
 | **Deputy HOD** | Reviews requests escalated after coordinator approval when requested duration exceeds the category threshold (or when escalation is enabled). |
 | **Super Admin** | Full visibility; administers categories/fields/policies, settings, roster (single + CSV import), users/roles, academics, courses/offerings/enrolments/faculty assignments/timetable, sessions, evidence deletion jobs, notification outbox, attendance records and audit log; can override decisions with a recorded reason. |
+
+### Identity & registration (roll number / employee ID, no user-facing email)
+
+* **Students** register and sign in with their roll number in the `25B11<DEPT><NNN>` format (for example `25B11CS000`).
+* **Employees/staff** use a 1-4 digit employee ID (for example `101`).
+* The default password for new accounts is `aditya@1234` (prefilled at registration and changeable from **My profile**).
+* Registration is restricted to active, unclaimed roster entries. The public `register-account` Edge Function validates the ID through `check_portal_id_eligibility` and creates a confirmed Auth user; the database trigger `app.handle_new_user` is the authority for profile creation, base role assignment and roster claims.
+* Supabase Auth uses a deterministic internal identifier (`<id>@portal.internal`) only behind the scenes — users never need an email address, verification link or password-reset email. Admin/coordinator/Deputy HoD roles are never self-assigned.
 
 ### Workflow
 
@@ -71,7 +79,7 @@ Outcomes are recorded per affected class session by the effective teacher (`coal
 
 * 9 seeded categories (`hackathon`, `internship`, `workshop`, `industrial_visit`, `sports_event`, `cultural_event`, `personal`, `medical`, `other`) with per-category dynamic fields rendered by the request form and validated server-side.
 * Per-category approval policy: coordinator required, escalation flag, Deputy HoD threshold hours, attendance treatment.
-* 11 editable settings: college name/timezone, allowed email domains, allowed evidence MIME types, max upload size, max files per request, max duration, AI analysis toggle, rejected/withdrawn evidence retention days, allow-edit-while-pending.
+* 11 editable settings: college name/timezone, legacy email domains, allowed evidence MIME types, max upload size, max files per request, max duration, AI analysis toggle, rejected/withdrawn evidence retention days, allow-edit-while-pending.
 
 ### Timetable, sessions & faculty visibility
 
@@ -98,19 +106,21 @@ src/
   pages/                  auth, student, requests, review, faculty, admin (12 pages), shared
 supabase/
   config.toml             function verify_jwt settings
-  migrations/             7 ordered SQL migrations (foundation → worker RPCs)
+  migrations/             8 ordered SQL migrations (foundation → portal-ID identity)
   tests/shim.sql          test-only Supabase shim (auth/storage/roles) — never applied in production
   functions/
-    _shared/              http, worker auth, magic-byte validation, AI adapter, email templates,
-                          Resend adapter, pure processors for analysis/deletion/notifications
+    _shared/              http, worker auth, portal identity, magic-byte validation, AI adapter,
+                          email templates, Resend adapter, pure processors for analysis/deletion/notifications
+    register-account/     public self-registration by roll number / employee ID
     create-upload-url/    signed upload URL for an authorised pending upload
     analyze-evidence/     content validation + storage mark + advisory AI review
     get-evidence-url/     authorisation-checked short-lived download URL
     process-evidence-deletions/  cron worker for private evidence deletion
     send-notification/    cron worker for the email outbox
 tests/
-  unit/                   69 unit tests (9 files)
-  db/                     88 integration tests (7 files) against real PostgreSQL
+  unit/                   74 unit tests (10 files)
+  db/                     93 portal-ID, onboarding, workflow, security, evidence,
+                          attendance, timetable and worker integration tests (8 files)
 scripts/db/reset.ts       rebuild a local dev/test database
 docs/                     DEPLOYMENT.md, ARCHITECTURE.md, SECURITY.md
 ```

@@ -39,7 +39,7 @@ Enums live in `public`: `app_role`, `account_type`, `request_status`, `approval_
 * `departments`, `academic_years`, `sections` — academic structure.
 * `profiles` (1:1 with `auth.users`, created by trigger `app.handle_new_user` from a roster entry) — `account_type`, `roll_number`, `staff_id`, `department_id`, `section_id`, `is_active`, `deactivated_at/reason`.
 * `role_assignments` — one row per active role grant: `role`, optional `department_id`, optional `permission_type_id` (coordinators can be scoped to a category), `granted_by`, `revoked_at/by/reason`. No self-assignment: all writes go through admin RPCs or super-admin RLS.
-* `roster_entries` — pre-approved emails for onboarding; `claimed_by/at` set on registration. Staff roles are never inferred from the roster beyond base `faculty`.
+* `roster_entries` — pre-approved student roll numbers (`25B11<DEPT><NNN>`) and staff employee IDs (1-4 digits) for onboarding; `email` stores the derived internal `@portal.internal` Auth identifier for portal-ID entries; `claimed_by/at` set on registration. Staff roles are never inferred from the roster beyond base `faculty`.
 * `permission_types`, `permission_type_fields`, `approval_policies` — configurable catalogue, dynamic fields and per-category approval/attendance policy.
 * `app_settings` — JSONB key/value settings (`is_public` controls what `get_public_settings()` exposes).
 * `holidays` — non-working dates used when generating sessions.
@@ -82,7 +82,8 @@ All mutations to workflow tables happen through SECURITY DEFINER RPCs with `set 
 | `get_my_context()` | Any authenticated | Returns profile, active roles with department/type names, verified/active/super-admin flags |
 | `get_public_settings()` | Anyone with execute grant | Public settings jsonb |
 | `mark_notification_read(id)` | Recipient | Sets read state on own row |
-| `check_registration_eligibility(email)` | Public RPC | Pre-flight roster/domain/claimed check for the registration form |
+| `check_portal_id_eligibility(identifier)` | Public RPC | Pre-flight format/roster/claimed check for roll number or employee ID registration (returns eligibility, account type and roster name for eligible entries) |
+| `check_registration_eligibility(email)` | Public RPC | Legacy email-based pre-flight check kept for backwards compatibility |
 
 Service-role-only worker functions (migration 0007):
 * `worker_mark_evidence_stored(evidence_id, detected_mime, sha256, ai_status)` — pending → stored, logs event, idempotent if already stored.
@@ -135,7 +136,7 @@ Files under `supabase/functions/_shared/` are dependency-free (except `supabase.
 * `src/context/auth.tsx` — listens to `supabase.auth` state, calls `get_my_context` RPC for profile/roles/flags, exposes `useAuth`, sign-in/out/refresh.
 * `src/lib/api.ts` — typed wrappers around RLS queries and RPCs; `callFunction` unwraps Edge Function errors; `uploadEvidenceFile` implements the authorize → signed upload → analyze flow with best-effort cleanup on failure.
 * `src/lib/utils.ts` — wall-clock ↔ UTC conversions using the configured college timezone via `Intl` (`zonedInputToIso`, `isoToZonedInput`), formatting, error translation; `src/lib/format.ts` — labels, badge tones, allowed attendance outcomes per treatment.
-* Routing (`src/App.tsx`): public auth routes (`/login`, `/register`, `/auth/callback`, `/verify-email`, `/forgot-password`, `/reset-password`); authenticated shell (`RequireAuth` + `AppShell`) with role guards:
+* Routing (`src/App.tsx`): public auth routes (`/login`, `/register`); authenticated shell (`RequireAuth` + `AppShell`) with role guards:
   * Student: `/student`, `/student/requests`, `/student/requests/new`, `/student/requests/:id/edit`
   * Shared: `/requests/:id`, `/notifications`, `/profile`
   * Coordinator/D-HoD/Admin: `/requests`, `/review`
@@ -154,7 +155,7 @@ Files under `supabase/functions/_shared/` are dependency-free (except `supabase.
 ## 8. Testing strategy
 
 * **Database integration tests** (`tests/db/`, 88 tests): each suite creates its own scratch database, applies the shim + all migrations, and seeds a college world. Actions run as `authenticated`/`anon`/`service_role` via `SET LOCAL ROLE` and `request.jwt.claim.sub`. Suites cover workflow (13), onboarding (13), security/RLS (25), evidence lifecycle (14), attendance (10), timetable/sessions/visibility (8), worker RPCs (5).
-* **Unit tests** (`tests/unit/`, 69 tests): timezone/format helpers, magic-byte validation and hashing, AI adapter/normalisation (mock fetch), email templates/escaping, worker auth, evidence-analysis orchestration, deletion processor, notification processor, Resend adapter.
+* **Unit tests** (`tests/unit/`, 74 tests): timezone/format helpers, portal identity helpers, magic-byte validation and hashing, AI adapter/normalisation (mock fetch), email templates/escaping, worker auth, evidence-analysis orchestration, deletion processor, notification processor, Resend adapter.
 * **Static checks:** `tsc -b` (strict, noUnusedLocals/Parameters), ESLint (react-hooks, react-refresh, typescript-eslint), `vite build`.
 
 ## 9. Design trade-offs & extensions

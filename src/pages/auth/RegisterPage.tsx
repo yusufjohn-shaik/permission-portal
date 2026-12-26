@@ -2,7 +2,13 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { CheckCircle2, Eye, EyeOff, GraduationCap, UserPlus, Users } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
-import { normalizePortalId, toInternalAuthEmail } from '@/lib/identity';
+import { useAuth } from '@/context/auth';
+import {
+  DEFAULT_PORTAL_PASSWORD,
+  normalizePortalId,
+  validatePortalId,
+} from '@/lib/identity';
+import { registerAccount } from '@/lib/api';
 import { AuthLayout } from './AuthLayout';
 import { Alert } from '@/components/ui/misc';
 import { Button } from '@/components/ui/button';
@@ -18,11 +24,12 @@ interface Eligibility {
 
 export function RegisterPage() {
   const navigate = useNavigate();
+  const auth = useAuth();
   const [portalId, setPortalId] = useState('');
   const [checking, setChecking] = useState(false);
   const [eligibility, setEligibility] = useState<Eligibility | null>(null);
-  const [password, setPassword] = useState('');
-  const [confirm, setConfirm] = useState('');
+  const [password, setPassword] = useState(DEFAULT_PORTAL_PASSWORD);
+  const [confirm, setConfirm] = useState(DEFAULT_PORTAL_PASSWORD);
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -31,45 +38,23 @@ export function RegisterPage() {
     setError(null);
     setEligibility(null);
     const normalizedId = normalizePortalId(portalId);
-    if (!normalizedId) {
-      setError('Enter your roll number (students) or employee ID (employees).');
+    const validation = validatePortalId(normalizedId);
+    if (!validation.valid) {
+      setError(validation.message ?? 'Enter a valid roll number or employee ID.');
       return;
     }
     setChecking(true);
     try {
-      const { data, error: lookupError } = await supabase
-        .from('roster_entries')
-        .select('account_type, full_name, is_active, claimed_by')
-        .or(`roll_number.eq.${normalizedId},staff_id.eq.${normalizedId}`)
-        .maybeSingle();
-
-      if (lookupError) throw lookupError;
-      if (!data) {
-        setEligibility({
-          eligible: false,
-          reason: 'This roll number or employee ID was not found on the roster. Contact your administrator.',
-        });
-        return;
-      }
-      if (!data.is_active) {
-        setEligibility({
-          eligible: false,
-          reason: 'This roster entry is inactive. Contact your administrator.',
-        });
-        return;
-      }
-      if (data.claimed_by) {
-        setEligibility({
-          eligible: false,
-          reason: 'An account has already been created for this ID. Try signing in instead.',
-        });
-        return;
-      }
-      setEligibility({
-        eligible: true,
-        account_type: data.account_type,
-        full_name: data.full_name,
+      const { data, error: rpcError } = await supabase.rpc('check_portal_id_eligibility', {
+        p_identifier: normalizedId,
       });
+      if (rpcError) throw rpcError;
+      const result = (data ?? {
+        eligible: false,
+        reason: 'Unable to check this ID right now. Please try again.',
+      }) as unknown as Eligibility;
+      setEligibility(result);
+      if (!result.eligible) setError(result.reason ?? 'This ID is not eligible for registration.');
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -95,19 +80,11 @@ export function RegisterPage() {
     }
     setSubmitting(true);
     try {
-      const { data, error: signUpError } = await supabase.auth.signUp({
-        email: toInternalAuthEmail(normalizedId),
-        password,
-        options: {
-          data: {
-            portal_id: normalizedId,
-          },
-        },
-      });
-      if (signUpError) throw signUpError;
-      if (data.session) {
+      await registerAccount(normalizedId, password);
+      try {
+        await auth.signIn(normalizedId, password);
         navigate('/', { replace: true });
-      } else {
+      } catch {
         navigate('/login', { replace: true });
       }
     } catch (err) {
@@ -133,13 +110,18 @@ export function RegisterPage() {
       <form onSubmit={handleRegister} className="space-y-4" noValidate>
         {error ? <Alert tone="error">{error}</Alert> : null}
 
-        <Field label="Roll number / Employee ID" htmlFor="register-portal-id" required>
+        <Field
+          label="Roll number / Employee ID"
+          htmlFor="register-portal-id"
+          required
+          hint="Students: roll number like 25B11CS000. Employees: 1–4 digit employee ID."
+        >
           <div className="flex gap-2">
             <Input
               id="register-portal-id"
               type="text"
               autoComplete="username"
-              placeholder="e.g. CS2027001 or EMP-001"
+              placeholder="e.g. 25B11CS000 or 101"
               value={portalId}
               onChange={(e) => {
                 setPortalId(e.target.value);
@@ -175,7 +157,12 @@ export function RegisterPage() {
               </p>
             </Alert>
 
-            <Field label="Password" htmlFor="register-password" required hint="At least 8 characters.">
+            <Field
+              label="Password"
+              htmlFor="register-password"
+              required
+              hint={`Default password is ${DEFAULT_PORTAL_PASSWORD}. You can change it after signing in.`}
+            >
               <div className="relative">
                 <Input
                   id="register-password"
@@ -213,7 +200,7 @@ export function RegisterPage() {
           </>
         ) : (
           <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs leading-relaxed text-slate-500">
-            Enter your roll number (students) or employee ID (employees) and choose <strong>Verify</strong> to check whether you are on the roster. Once verified, you can set a password and sign in right away.
+            Enter your roll number (students) or employee ID (employees) and choose <strong>Verify</strong> to check whether you are on the roster. Once verified, you can create your account and sign in right away.
           </p>
         )}
       </form>

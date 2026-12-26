@@ -49,6 +49,7 @@ This applies, in order (do **not** apply `supabase/tests/shim.sql` — it is onl
 | `20261225000500_seed.sql` | 11 settings, 9 permission categories, dynamic fields, default approval policies (all `notify_only`) |
 | `20261225000600_realtime_cron.sql` | Realtime publication, `invoke_edge_function` (Vault + pg_net), pg_cron schedules (5-min deletions, 1-min notifications) |
 | `20261225000700_worker_rpcs.sql` | Service-role worker RPCs (mark evidence stored/invalid, claim/complete/fail notifications) |
+| `20261226000100_portal_id_identity.sql` | Portal-ID identity: roll number / employee ID helpers, eligibility RPC, portal-ID onboarding trigger, derived `@portal.internal` identifiers, migrated default admin ID `0001` |
 
 Verify in the SQL editor:
 
@@ -71,40 +72,40 @@ Bootstrap functions intentionally have **no API grants**; run them once as the d
 
 ```sql
 select public.bootstrap_college(
-  p_college_name => 'Your College Name',
-  p_admin_email  => 'admin@yourcollege.edu',
-  p_admin_name   => 'Principal Administrator',
-  p_dept_name    => 'Computer Science and Engineering',
-  p_dept_code    => 'CSE',
-  p_ay_name      => '2026-2027',
-  p_ay_start     => '2026-07-01',
-  p_ay_end       => '2027-06-30'
+  p_college_name   => 'Your College Name',
+  p_admin_name     => 'Principal Administrator',
+  p_admin_staff_id => '0001',
+  p_dept_name      => 'Computer Science and Engineering',
+  p_dept_code      => 'CSE',
+  p_ay_name        => '2026-2027',
+  p_ay_start       => '2026-07-01',
+  p_ay_end         => '2027-06-30'
 );
 ```
 
-This creates one department, the current academic year, an active staff roster entry for the admin email, and sets `college_name` and `allowed_email_domains` (to the admin email's domain). It only runs on an empty installation.
+This creates one department, the current academic year and an active staff roster entry with the 1-4 digit employee ID `0001` (stored internally as `0001@portal.internal`). It only runs on an empty installation.
 
-### 3.2 Register and verify the admin account
+### 3.2 Register the admin account
 
-1. Open the deployed (or local) frontend → **Register** with `admin@yourcollege.edu`. Onboarding is restricted to active roster entries; staff accounts get the `faculty` base role automatically.
-2. Confirm the email via the verification link (configure SMTP in step 7 for real email delivery; for initial testing you can confirm the user from **Authentication → Users** in the dashboard).
+1. Open the deployed (or local) frontend → **Register** and verify employee ID `0001`, then create the account (default password `aditya@1234`). Onboarding is restricted to active roster entries; staff accounts get the `faculty` base role automatically. The `register-account` Edge Function creates the account already confirmed, so no email/SMTP is needed.
+2. If you prefer the SQL/Admin API route, create the confirmed Auth user with email `0001@portal.internal` and metadata `{"portal_id":"0001"}`.
 
 ### 3.3 Grant the first super admin
 
 ```sql
-select public.bootstrap_super_admin('admin@yourcollege.edu');
+select public.bootstrap_super_admin('0001');
 ```
 
-It refuses to run if an active super admin already exists, requires a verified staff profile and an allowed email domain. Further roles are granted from **Administration → Users & roles** inside the app.
+It refuses to run if an active super admin already exists, requires a verified staff profile (portal-ID accounts are confirmed on creation) and accepts either an employee ID, roll number or legacy email. Further roles are granted from **Administration → Users & roles** inside the app.
 
 ### 3.4 Finish configuration in the admin UI
 
 1. **Academics** — add sections (and holidays).
-2. **Roster** — add students/staff individually or import CSV (`full_name,email,account_type,roll_number,staff_id,department_code,section_name`).
+2. **Roster** — add students/staff individually or import CSV (`full_name,account_type,roll_number,employee_id,department_code,year_of_study,section_name,is_active`). Student roll numbers must match `25B11<DEPT><NNN>` (e.g. `25B11CS000`); employee IDs must be 1-4 digits (e.g. `101`). No email column is needed — the internal Auth identifier is derived automatically.
 3. **Categories** — review/edit the 9 categories, their dynamic fields, approval thresholds and attendance treatment (`notify_only` by default).
 4. **Users & roles** — promote staff to `coordinator` (optionally scoped to a department and/or permission category) and `dy_hod` (department-scoped).
 5. **Courses & timetable** — create courses/offerings, enrol students, assign faculty, add weekly slots, generate sessions.
-6. **Settings** — college name/timezone, upload limits, retention days, allowed email domains, AI analysis toggle.
+6. **Settings** — college name/timezone, upload limits, retention days, legacy email domains, AI analysis toggle.
 
 ---
 
@@ -114,6 +115,7 @@ It refuses to run if an active super admin already exists, requires a verified s
 
 | Function | `verify_jwt` | Caller | Purpose |
 | --- | --- | --- | --- |
+| `register-account` | `false` | Public (anon) | Validates a roll number / employee ID against the roster and creates a confirmed Auth user with the deterministic `@portal.internal` email and default password |
 | `create-upload-url` | `true` | Signed-in student | Returns a short-lived signed upload token for the student's own pending evidence row |
 | `analyze-evidence` | `true` | Signed-in student (owner) | Downloads the object, validates bytes, hashes, marks stored/invalid, runs optional advisory AI review |
 | `get-evidence-url` | `true` | Any authorised reader | Calls `get_evidence_access` RPC, returns a ~120 s signed download URL |
@@ -123,11 +125,11 @@ It refuses to run if an active super admin already exists, requires a verified s
 `supabase/config.toml` pins `verify_jwt` per function. Deploy all functions (the CLI respects config.toml):
 
 ```bash
-npx supabase functions deploy create-upload-url analyze-evidence get-evidence-url process-evidence-deletions send-notification
+npx supabase functions deploy register-account create-upload-url analyze-evidence get-evidence-url process-evidence-deletions send-notification
 ```
 
 If your CLI version ignores per-function config, pass it explicitly:
-`--no-verify-jwt` for `process-evidence-deletions` and `send-notification` (they authenticate the caller themselves via `x-cron-secret` or the service-role bearer token).
+`--no-verify-jwt` for `register-account`, `process-evidence-deletions` and `send-notification` (the workers authenticate the caller themselves via `x-cron-secret` or the service-role bearer token; `register-account` is public self-registration).
 
 Each function imports only from `supabase/functions/_shared/` and `npm:@supabase/supabase-js@2` (resolved by the Deno runtime; no import map or bundler step required).
 
@@ -172,19 +174,18 @@ If you change `max_upload_size_bytes` in Settings above 5 MiB, also raise `file_
 
 ## 5. Auth configuration
 
-In **Authentication → URL Configuration**:
+The portal does not use email as a user-facing identity. Students sign in with their roll number (`25B11<DEPT><NNN>`, e.g. `25B11CS000`); staff sign in with a 1-4 digit employee ID (e.g. `101`). The frontend derives a deterministic internal identifier (`<id>@portal.internal`) for Supabase Auth only.
 
-* Site URL: `https://your-deployed-app.vercel.app` (and `http://localhost:5173` while developing)
-* Redirect URLs: `https://your-deployed-app.vercel.app/auth/callback`, `https://your-deployed-app.vercel.app/reset-password`, `http://localhost:5173/auth/callback`, `http://localhost:5173/reset-password`
-
-In **Authentication → Providers → Email**: keep email confirmation enabled (required for registration verification). Configure custom SMTP (or use Supabase's built-in email for testing) in **Authentication → SMTP Settings**.
+* Email/password provider must stay enabled in **Authentication → Providers → Email**.
+* Email confirmation can remain enabled or disabled: portal-ID accounts are created through the `register-account` Edge Function using the Admin API with `email_confirm: true`, so no SMTP or verification email is required. Password changes happen inside **My profile**.
+* Configure the site URL for localhost/your domain in **Authentication → URL Configuration** for completeness, but no recovery/verification redirects are used by the portal-ID flow.
+* Default password for new registrations: `aditya@1234` (prefilled on the Register page, changeable after sign-in).
 
 Registration rules enforced by the DB:
-* The email must match an active, unclaimed `roster_entries` row.
-* The domain must be in the `allowed_email_domains` setting (empty list = rely on roster only).
-* The trigger `app.handle_new_user` creates the profile, assigns the base role (`student` or `faculty` for staff), and marks the roster entry claimed. Admin/coordinator/Deputy HoD roles are never self-assigned.
-
-The frontend calls the public RPC `check_registration_eligibility(email)` before sign-up to show a friendly error; the trigger still enforces the same rules server-side.
+* The roll number/employee ID must match an active, unclaimed `roster_entries` row with the valid format.
+* The public RPC `check_portal_id_eligibility(identifier)` gives the Register page a friendly pre-check; it returns eligibility, account type and the roster full name only for eligible entries.
+* The trigger `app.handle_new_user` resolves the roster entry from `raw_user_meta_data->>'portal_id'` (or the derived email local part), inserts the profile, assigns the base role (`student` or `faculty` for staff), marks the roster entry claimed and records an audit event. Admin/coordinator/Deputy HoD roles are never self-assigned.
+* A legacy email-roster path (`allowed_email_domains` setting) remains in the trigger for backwards compatibility with pre-portal-ID installations and tests.
 
 ---
 
@@ -249,8 +250,7 @@ select * from cron.job_run_details order by start_time desc limit 10;
    | `VITE_SITE_URL` | `https://your-deployed-app.vercel.app` (optional; defaults to `window.location.origin`) |
 
 3. Deploy. `vercel.json` rewrites all non-asset paths to `/index.html` so deep links work, and sets `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`.
-4. Add the Vercel domain to Supabase Auth redirect URLs (§5) and set `APP_URL` on the functions (§4.2).
-5. Update the Resend sender domain and Supabase SMTP if email is enabled.
+4. Set `APP_URL` on the functions (§4.2) for links in in-app/notification payloads. Email redirect URLs are optional because registration/sign-in use roll number / employee ID (§5).
 
 Only the anon key is embedded in the browser bundle. All privileged operations rely on the user's JWT and Postgres RLS/RPC checks.
 
@@ -261,7 +261,7 @@ Only the anon key is embedded in the browser bundle. All privileged operations r
 Run through this once with real credentials (these are the paths that could not be exercised in the build environment):
 
 - [ ] `select count(*) from public.permission_types;` → 9; bucket exists and is private.
-- [ ] Register a student from a roster entry → verification email arrives → account becomes usable after confirming; a non-roster email is rejected.
+- [ ] Register a student from a roster entry with a roll number (`25B11<DEPT><NNN>`) → lands signed in with default password `aditya@1234`; a non-roster or malformed ID is rejected.
 - [ ] Login as super admin → dashboard stats load; create a category field, edit settings, add a roster entry & CSV import, grant coordinator role.
 - [ ] Student creates a draft, submits → coordinator sees it in Review queue and gets an in-app notification (and email if configured); student can no longer edit if a reviewer acted or setting disallows.
 - [ ] Student uploads a real PNG/PDF → `create-upload-url` → Storage → `analyze-evidence` marks stored; upload a renamed `.txt`/mismatched file → rejected with a clear message; optional AI review appears in the request page when configured.

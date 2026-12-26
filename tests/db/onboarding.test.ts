@@ -253,11 +253,11 @@ describe('Onboarding, roster and account lifecycle', () => {
     const res = await asUser(client, world.users.admin.id, () =>
       client.query(`select public.admin_import_roster($1::jsonb) as r`, [
         JSON.stringify([
-          { email: 'Import.One@college.edu', full_name: 'Imported One', account_type: 'student', roll_number: 'CSE-950', department_id: world.departments.cse, section_id: world.sections.cseA },
-          { email: 'import.two@college.edu', full_name: 'Imported Two', account_type: 'staff', staff_id: 'STF-950', department_id: world.departments.cse },
-          { email: 'bad-student@college.edu', full_name: 'Missing Section', account_type: 'student', roll_number: 'CSE-951', department_id: world.departments.cse },
-          { email: 'not-an-email', full_name: 'Bad Email', account_type: 'staff', staff_id: 'STF-952', department_id: world.departments.cse },
-          { email: 'student.a@college.edu', full_name: 'Already Claimed', account_type: 'student', roll_number: 'X', department_id: world.departments.cse, section_id: world.sections.cseA },
+          { full_name: 'Imported One', account_type: 'student', roll_number: '25B11CS950', department_id: world.departments.cse, section_id: world.sections.cseA },
+          { full_name: 'Imported Two', account_type: 'staff', staff_id: '950', department_id: world.departments.cse },
+          { full_name: 'Missing Section', account_type: 'student', roll_number: '25B11CS951', department_id: world.departments.cse },
+          { full_name: 'Bad Roll', account_type: 'student', roll_number: 'CS-952', department_id: world.departments.cse, section_id: world.sections.cseA },
+          { full_name: 'Bad Staff ID', account_type: 'staff', staff_id: 'EMP-952', department_id: world.departments.cse },
         ]),
       ]),
     );
@@ -265,8 +265,23 @@ describe('Onboarding, roster and account lifecycle', () => {
     expect(r.inserted).toBe(2);
     expect(r.skipped).toBe(3);
     expect(r.errors.length).toBe(3);
-    const stored = (await client.query(`select email from public.roster_entries where email like 'import.%' order by email`)).rows.map((x) => x.email);
-    expect(stored).toEqual(['import.one@college.edu', 'import.two@college.edu']);
+    const stored = (await client.query(`select email, roll_number, staff_id from public.roster_entries where email like '%@portal.internal' order by email`)).rows;
+    expect(stored).toEqual([
+      { email: '25b11cs950@portal.internal', roll_number: '25B11CS950', staff_id: null },
+      { email: '950@portal.internal', roll_number: null, staff_id: '950' },
+    ]);
+
+    // Re-importing the same IDs updates the unclaimed entries instead of duplicating them.
+    const again = await asUser(client, world.users.admin.id, () =>
+      client.query(`select public.admin_import_roster($1::jsonb) as r`, [
+        JSON.stringify([
+          { full_name: 'Imported One Updated', account_type: 'student', roll_number: '25B11CS950', department_id: world.departments.cse, section_id: world.sections.cseA },
+        ]),
+      ]),
+    );
+    expect(again.rows[0].r.updated).toBe(1);
+    expect(again.rows[0].r.inserted).toBe(0);
+    expect((await client.query(`select full_name from public.roster_entries where staff_id = '950' or roll_number = '25B11CS950' order by full_name`)).rows.map((x) => x.full_name)).toEqual(['Imported One Updated', 'Imported Two']);
 
     // non-admin cannot import
     const denied = await expectError(
@@ -279,22 +294,30 @@ describe('Onboarding, roster and account lifecycle', () => {
     // Exercise bootstrap on a throwaway database
     const fresh = await createTestDb('pp_test_bootstrap');
     try {
-      await fresh.client.query(
-        `select public.bootstrap_college('Test Institute of Technology', 'Founder@College.edu', 'Founder Admin', 'Computer Science', 'cse', '2026-27', '2026-07-01', '2027-06-30')`,
+      const bootCollege = await fresh.client.query(
+        `select public.bootstrap_college('Test Institute of Technology', 'Founder Admin', '0001', 'Computer Science', 'cse', '2026-27', '2026-07-01', '2027-06-30') as r`,
       );
+      expect(bootCollege.rows[0].r.admin_staff_id).toBe('0001');
+      expect(bootCollege.rows[0].r.admin_email).toBe('0001@portal.internal');
       const settings = (await fresh.client.query(`select value from public.app_settings where key = 'allowed_email_domains'`)).rows[0].value;
-      expect(settings).toEqual(['college.edu']);
+      expect(settings).toEqual(['portal.internal']);
+      const roster = (await fresh.client.query(`select staff_id, email from public.roster_entries`)).rows[0];
+      expect(roster).toEqual({ staff_id: '0001', email: '0001@portal.internal' });
 
       // An unverified account cannot be bootstrapped
-      const user = (await fresh.client.query<{ id: string }>(`insert into auth.users (email) values ('founder@college.edu') returning id`)).rows[0];
-      const unverified = await expectError(fresh.client.query(`select public.bootstrap_super_admin('founder@college.edu')`));
+      const user = (
+        await fresh.client.query<{ id: string }>(
+          `insert into auth.users (email, raw_user_meta_data) values ('0001@portal.internal', '{"portal_id":"0001"}'::jsonb) returning id`,
+        )
+      ).rows[0];
+      const unverified = await expectError(fresh.client.query(`select public.bootstrap_super_admin('0001')`));
       expect(unverified).toMatch(/verified first/i);
 
       await fresh.client.query(`update auth.users set email_confirmed_at = now() where id = $1`, [user.id]);
-      const boot = await fresh.client.query(`select public.bootstrap_super_admin('founder@college.edu') as r`);
+      const boot = await fresh.client.query(`select public.bootstrap_super_admin('0001') as r`);
       expect(boot.rows[0].r.user_id).toBe(user.id);
       // a second bootstrap attempt must fail
-      const again = await expectError(fresh.client.query(`select public.bootstrap_super_admin('founder@college.edu')`));
+      const again = await expectError(fresh.client.query(`select public.bootstrap_super_admin('0001')`));
       expect(again).toMatch(/already exists/i);
       // the role assignment trigger protects the founder from being removed
       const del = await expectError(fresh.client.query(`delete from public.role_assignments where role = 'super_admin'`));

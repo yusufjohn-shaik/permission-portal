@@ -66,7 +66,7 @@ export function LoginPage() {
             id="login-portal-id"
             type="text"
             autoComplete="username"
-            placeholder="e.g. CS2027001 or EMP-001"
+            placeholder="e.g. 25B11CS000 or 101"
             value={portalId}
             onChange={(e) => setPortalId(e.target.value)}
             required

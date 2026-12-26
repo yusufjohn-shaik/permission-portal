@@ -9,7 +9,7 @@ import {
   listRoster,
   listSections,
 } from '@/lib/api';
-import { normalizePortalId, toInternalAuthEmail } from '@/lib/identity';
+import { normalizePortalId, toInternalAuthEmail, validatePortalId } from '@/lib/identity';
 import { errorMessage, formatDateOnly, formatRelative } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -72,8 +72,8 @@ export function parseCsv(text: string): CsvRow[] {
 }
 
 const TEMPLATE = `full_name,account_type,roll_number,employee_id,department_code,year_of_study,section_name,is_active
-New Student,student,CS2027001,,CSE,2,CSE-2A,true
-New Employee,staff,,EMP-CSE-099,CSE,,,true
+New Student,student,25B11CS000,,CSE,2,CSE-2A,true
+New Employee,staff,,101,CSE,,,true
 `;
 
 export function AdminRosterPage() {
@@ -82,7 +82,7 @@ export function AdminRosterPage() {
   const [claim, setClaim] = useState<'all' | 'unclaimed' | 'claimed'>('all');
   const [importText, setImportText] = useState('');
   const [importing, setImporting] = useState(false);
-  const [result, setResult] = useState<{ inserted: number; updated: number; skipped: number; errors: Array<{ row: number; email: string; error: string }> } | null>(null);
+  const [result, setResult] = useState<{ inserted: number; updated: number; skipped: number; errors: Array<{ row: number; portal_id?: string; email?: string; error: string }> } | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
 
   // Quick-add form
@@ -149,10 +149,16 @@ export function AdminRosterPage() {
         setImportError('Students need a roll number and a section.');
         return;
       }
+      const validation = validatePortalId(normalizedId);
+      if (!validation.valid || validation.kind !== 'student') {
+        setImportError('Roll number must match 25B11<DEPT><NNN>, for example 25B11CS000.');
+        return;
+      }
     } else {
       entry.staff_id = normalizedId;
-      if (!normalizedId) {
-        setImportError('Employees need an employee ID.');
+      const validation = validatePortalId(normalizedId);
+      if (!validation.valid || validation.kind !== 'staff') {
+        setImportError('Employee ID must be 1–4 digits, for example 101.');
         return;
       }
     }
@@ -303,7 +309,7 @@ export function AdminRosterPage() {
                 {accountType === 'student' ? (
                   <>
                     <Field label="Roll number" htmlFor="roster-roll" required>
-                      <Input id="roster-roll" value={roll} onChange={(e) => setRoll(e.target.value)} placeholder="e.g. CS2027001" />
+                      <Input id="roster-roll" value={roll} onChange={(e) => setRoll(e.target.value)} placeholder="e.g. 25B11CS000" />
                     </Field>
                     <Field label="Section" htmlFor="roster-section" required hint={studentSections.length === 0 ? 'No sections for the current academic year in this department.' : undefined}>
                       <Select id="roster-section" value={sectionId} onChange={(e) => setSectionId(e.target.value)}>
@@ -318,7 +324,7 @@ export function AdminRosterPage() {
                   </>
                 ) : (
                   <Field label="Employee ID" htmlFor="roster-staff-id" required className="sm:col-span-2">
-                    <Input id="roster-staff-id" value={staffId} onChange={(e) => setStaffId(e.target.value)} placeholder="e.g. EMP-CSE-012" />
+                    <Input id="roster-staff-id" value={staffId} onChange={(e) => setStaffId(e.target.value)} placeholder="e.g. 101" />
                   </Field>
                 )}
               </div>
@@ -335,8 +341,8 @@ export function AdminRosterPage() {
               <Upload className="size-4 text-slate-400" /> Bulk import (CSV)
             </CardTitle>
             <CardDescription>
-              Paste CSV with a header row. Required columns: full_name, account_type, department_code. Students also need roll_number, year_of_study and
-              section_name (or section_id); employees need employee_id. Existing unclaimed entries are updated.
+              Paste CSV with a header row. Required columns: full_name, account_type, department_code. Students also need roll_number (e.g. 25B11CS000), year_of_study and
+              section_name (or section_id); employees need employee_id (1–4 digits). Existing unclaimed entries are updated.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
@@ -366,7 +372,7 @@ export function AdminRosterPage() {
                   <ul className="mt-1 max-h-40 space-y-1 overflow-y-auto text-xs">
                     {result.errors.map((e, i) => (
                       <li key={i}>
-                        Row {e.row} ({e.email || 'no email'}): {e.error}
+                        Row {e.row} ({e.portal_id || e.email || 'no ID'}): {e.error}
                       </li>
                     ))}
                   </ul>

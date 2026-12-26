@@ -54,3 +54,9 @@ verify_jwt = false
 
 [functions.send-notification]
 verify_jwt = false
+
+# Public self-registration by roll number / employee ID. The function verifies
+# roster eligibility itself and creates the confirmed Auth user with the
+# service role; clients never receive the service key.
+[functions.register-account]
+verify_jwt = false
