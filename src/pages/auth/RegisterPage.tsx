@@ -113,7 +113,7 @@ export function RegisterPage() {
           label="Roll number / Employee ID"
           htmlFor="register-portal-id"
           required
-          hint="Students: roll number like 25B11CS000. Employees: 1–4 digit employee ID (e.g. 0001 or 0101)."
+          hint="Students: roll number like 25B11CS000. Employees: 1–4 digit employee ID (e.g. 1 or 101)."
         >
           <div className="flex gap-2">
             <Input

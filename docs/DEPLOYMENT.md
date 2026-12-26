@@ -75,7 +75,7 @@ Bootstrap functions intentionally have **no API grants**; run them once as the d
 select public.bootstrap_college(
   p_college_name   => 'Your College Name',
   p_admin_name     => 'Principal Administrator',
-  p_admin_staff_id => '0001',
+  p_admin_staff_id => '1',
   p_dept_name      => 'Computer Science and Engineering',
   p_dept_code      => 'CSE',
   p_ay_name        => '2026-2027',
@@ -84,17 +84,17 @@ select public.bootstrap_college(
 );
 ```
 
-This creates one department, the current academic year and an active staff roster entry with the 1-4 digit employee ID `0001` (stored internally as `0001@portal.internal`). It only runs on an empty installation.
+This creates one department, the current academic year and an active staff roster entry with the 1-4 digit employee ID `1` (stored internally as `1@portal.internal`). It only runs on an empty installation.
 
 ### 3.2 Register the admin account
 
-1. Open the deployed (or local) frontend → **Register** and verify employee ID `0001`, then create the account (default password `aditya@1234`). Onboarding is restricted to active roster entries; staff accounts get the `faculty` base role automatically. The `register-account` Edge Function creates the account already confirmed, so no email/SMTP is needed.
-2. If you prefer the SQL/Admin API route, create the confirmed Auth user with email `0001@portal.internal` and metadata `{"portal_id":"0001"}`.
+1. Open the deployed (or local) frontend → **Register** and verify employee ID `1`, then create the account (default password `aditya@1234`). Onboarding is restricted to active roster entries; staff accounts get the `faculty` base role automatically. The `register-account` Edge Function creates the account already confirmed, so no email/SMTP is needed.
+2. If you prefer the SQL/Admin API route, create the confirmed Auth user with email `1@portal.internal` and metadata `{"portal_id":"1"}`.
 
 ### 3.3 Grant the first super admin
 
 ```sql
-select public.bootstrap_super_admin('0001');
+select public.bootstrap_super_admin('1');
 ```
 
 It refuses to run if an active super admin already exists, requires a verified staff profile (portal-ID accounts are confirmed on creation) and accepts either an employee ID, roll number or legacy email. Further roles are granted from **Administration → Users & roles** inside the app.
