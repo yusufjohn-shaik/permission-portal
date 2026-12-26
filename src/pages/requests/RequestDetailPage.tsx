@@ -181,7 +181,12 @@ export function RequestDetailPage() {
     (request.status === 'awaiting_coordinator' || request.status === 'awaiting_dy_hod');
   const policySnapshot = (request.policy_snapshot ?? {}) as Record<string, any>;
   const treatment = policySnapshot.attendance_treatment as string | undefined;
-  const canSeeEvidence = !auth.hasRole('faculty') || isOwner;
+  // Staff accounts carry the base `faculty` role by default, so a reviewer who
+  // also teaches must still be able to inspect evidence for requests they can
+  // review. Only a faculty-only viewer is restricted to the privacy-limited
+  // session view. The database RPC/RLS remains the authoritative check.
+  const isReviewer = auth.hasRole('coordinator', 'dy_hod', 'super_admin');
+  const canSeeEvidence = isOwner || isReviewer;
   const visibleEvidence = canSeeEvidence ? request.request_evidence.filter((e) => e.upload_status !== 'invalid') : [];
   const storedCount = request.request_evidence.filter((e) => e.upload_status === 'stored').length;
   const maxFiles = category?.max_evidence_files ?? 5;
@@ -434,13 +439,15 @@ export function RequestDetailPage() {
                 <EmptyState
                   className="py-8"
                   icon={<FileText className="size-5" />}
-                  title="No supporting documents"
+                  title={canSeeEvidence ? 'No supporting documents' : 'Supporting documents are private'}
                   description={
-                    request.request_evidence.length > 0
-                      ? 'All previously uploaded documents have been removed or deleted.'
-                      : canUpload
-                        ? 'Attach the required documents before submitting this request.'
-                        : 'No documents were attached to this request.'
+                    !canSeeEvidence
+                      ? 'Faculty-only access does not include evidence files. The student, assigned reviewers and administrators can open the proof from this page.'
+                      : request.request_evidence.length > 0
+                        ? 'All previously uploaded documents have been removed or deleted.'
+                        : canUpload
+                          ? 'Attach the required documents before submitting this request.'
+                          : 'No documents were attached to this request.'
                   }
                 />
               ) : (
