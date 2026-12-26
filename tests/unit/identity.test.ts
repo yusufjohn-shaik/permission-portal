@@ -25,12 +25,15 @@ describe('portal identity helpers', () => {
   it('recognizes student roll numbers and 1-4 digit employee IDs', () => {
     expect(portalIdKind('25B11CS000')).toBe('student');
     expect(portalIdKind('25b11cse123')).toBe('student');
+    expect(portalIdKind('25B11CSA0')).toBe('student');
+    expect(portalIdKind('25b11csa99')).toBe('student');
     expect(portalIdKind('101')).toBe('staff');
     expect(portalIdKind('0001')).toBe('staff');
     expect(portalIdKind('12345')).toBeNull();
     expect(portalIdKind('CS2027001')).toBeNull();
     expect(portalIdKind('25B11CS00')).toBeNull();
     expect(portalIdKind('25B11CS0001')).toBeNull();
+    expect(portalIdKind('25B11CSA00')).toBeNull();
     expect(portalIdKind('')).toBeNull();
   });
 
@@ -40,7 +43,9 @@ describe('portal identity helpers', () => {
     expect(validatePortalId('25B11CS0')).toMatchObject({ valid: false, kind: null });
     expect(validatePortalId('25B11CS0').message).toMatch(/25B11CS000/);
     expect(validatePortalId('')).toMatchObject({ valid: false });
-    for (const id of ['25B11CS000', '101', 'bad id', '']) {
+    expect(validatePortalId('25b11csa42')).toEqual({ valid: true, kind: 'student', message: null });
+    expect(validatePortalId('25B11CSA00')).toMatchObject({ valid: false, kind: null });
+    for (const id of ['25B11CS000', '25B11CSA0', '25B11CSA99', '101', 'bad id', '']) {
       expect(sharedNormalize(id)).toBe(normalizePortalId(id));
       expect(sharedValidate(id).valid).toBe(validatePortalId(id).valid);
     }

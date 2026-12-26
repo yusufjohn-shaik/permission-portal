@@ -4,8 +4,9 @@
 export const DEFAULT_PORTAL_PASSWORD = 'aditya@1234';
 export const INTERNAL_AUTH_DOMAIN = 'portal.internal';
 
-// Students: 25B11<DEPT 2-4 letters><NNN>, e.g. 25B11CS000.
-export const ROLL_NUMBER_PATTERN = /^25B11[A-Z]{2,4}[0-9]{3}$/;
+// Students: 25B11<DEPT 2-4 letters><NNN>, e.g. 25B11CS000, plus the literal
+// range 25B11CSA0 .. 25B11CSA99.
+export const ROLL_NUMBER_PATTERN = /^(?:25B11[A-Z]{2,4}[0-9]{3}|25B11CSA(?:[0-9]|[1-9][0-9]))$/;
 // Staff: 1-4 digit employee ID, e.g. 101 or 0001.
 export const STAFF_ID_PATTERN = /^[0-9]{1,4}$/;
 

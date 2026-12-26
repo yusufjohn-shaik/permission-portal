@@ -50,6 +50,7 @@ This applies, in order (do **not** apply `supabase/tests/shim.sql` — it is onl
 | `20261225000600_realtime_cron.sql` | Realtime publication, `invoke_edge_function` (Vault + pg_net), pg_cron schedules (5-min deletions, 1-min notifications) |
 | `20261225000700_worker_rpcs.sql` | Service-role worker RPCs (mark evidence stored/invalid, claim/complete/fail notifications) |
 | `20261226000100_portal_id_identity.sql` | Portal-ID identity: roll number / employee ID helpers, eligibility RPC, portal-ID onboarding trigger, derived `@portal.internal` identifiers, migrated default admin ID `0001` |
+| `20261226000200_roll_number_range.sql` | Extends roll-number validation to also accept the literal range `25B11CSA0`–`25B11CSA99` |
 
 Verify in the SQL editor:
 

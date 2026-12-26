@@ -8,7 +8,7 @@ This file records what has been built and **actually verified**, both locally an
 
 * **Backend:** Supabase project `qrrgxqtsoeaqpiklnrvq` — https://qrrgxqtsoeaqpiklnrvq.supabase.co (dashboard: https://supabase.com/dashboard/project/qrrgxqtsoeaqpiklnrvq)
 * **Frontend:** Vercel production — https://permission-portal-coral.vercel.app
-* **Migrations:** all 8 migrations applied remotely (`20261225000100` … `20261226000100_portal_id_identity.sql`).
+* **Migrations:** all 9 migrations applied remotely (`20261225000100` … `20261226000200_roll_number_range.sql`).
 * **Edge Functions deployed:** `register-account`, `create-upload-url`, `analyze-evidence`, `get-evidence-url`, `process-evidence-deletions`, `send-notification` (`register-account` + workers have `verify_jwt = false`; user functions require JWT).
 * **Portal-ID identity:** students sign in with roll numbers like `25B11CS000`; staff with a 1-4 digit employee ID. Login derives the internal Auth email `<id>@portal.internal`; no user-facing email/SMTP is required. Default password `aditya@1234` is prefilled on registration and changeable from My profile.
 * **Admin bootstrap:** default staff ID migrated from `ADMIN-0001` to `0001`; account `0001` was registered through the live `register-account` Edge Function, confirmed, signed in successfully, and granted `super_admin` via `bootstrap_super_admin('0001')`. `get_my_context` returned `verified: true`, `is_super_admin: true`, roles `faculty` + `super_admin`.
@@ -24,7 +24,7 @@ This file records what has been built and **actually verified**, both locally an
 | Production build | `npm run build` | ✅ built (JS ~729 kB / ~213 kB gzip, CSS ~44 kB / ~8.6 kB gzip) |
 | Unit tests | `npm run test:unit` | ✅ 10 files, 74 tests passed |
 | Database integration tests | `npm run test:db` | ✅ 8 files, 93 tests passed (local PostgreSQL 18.3 on 55432) |
-| Live Supabase DB migrations | `supabase db push --remote` | ✅ 8/8 applied |
+| Live Supabase DB migrations | `supabase db push --remote` | ✅ 9/9 applied |
 | Live Edge Functions (Deno) | deployed via CLI | ✅ 6 deployed; `register-account`, `send-notification`, `process-evidence-deletions` exercised live; upload/analyze/get-url require a student/evidence session for end-to-end QA |
 | Live Auth registration/sign-in | curl + `get_my_context` | ✅ portal-ID admin account created, signed in, verified super admin |
 | Live pg_cron / Vault / pg_net | `cron.job`, `invoke_edge_function` | ✅ schedules active and invocation queued |
@@ -50,6 +50,8 @@ This file records what has been built and **actually verified**, both locally an
 * `20261225000600_realtime_cron.sql`: Realtime publication, `invoke_edge_function` with Vault/pg_net, pg_cron schedules.
 * `20261225000700_worker_rpcs.sql`: service-role worker RPCs (evidence stored/invalid, notification claim/complete/fail, deletion claim/complete/fail).
 * `20261226000100_portal_id_identity.sql`: portal-ID helpers, `check_portal_id_eligibility` public RPC, roll-number/employee-ID onboarding trigger, derived `@portal.internal` identifiers, roster import validation + derived emails, unique roll/staff indexes, bootstrap functions updated for employee IDs, default admin migrated to `0001`.
+* `20261226000200_roll_number_range.sql`: extends roll-number validation with the literal `25B11CSA0`–`25B11CSA99` range.
+* **Live roster:** 11,099 entries seeded — students `25B11CS000`–`25B11CS999` + `25B11CSA0`–`25B11CSA99` (placeholder names, section `CSE-2A`), staff `0001`–`9999`; `25B11CS893` (Yusuf John) registered and claimed. Fixed Edge Function CORS preflight by allowing `x-application-name` and removing the global custom header from the Supabase client.
 
 ### Phase 2 — Database tests ✅
 `npm run test:db` → **8 files / 93 tests passed**:

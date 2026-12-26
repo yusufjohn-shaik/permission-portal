@@ -22,7 +22,7 @@ Built with **React + TypeScript + Vite + Tailwind CSS v4 + TanStack Query + Reac
 
 ### Identity & registration (roll number / employee ID, no user-facing email)
 
-* **Students** register and sign in with their roll number in the `25B11<DEPT><NNN>` format (for example `25B11CS000`).
+* **Students** register and sign in with their roll number in the `25B11<DEPT><NNN>` format (for example `25B11CS000`); the literal range `25B11CSA0`–`25B11CSA99` is also accepted.
 * **Employees/staff** use a 1-4 digit employee ID (for example `101`).
 * The default password for new accounts is `aditya@1234` (prefilled at registration and changeable from **My profile**).
 * Registration is restricted to active, unclaimed roster entries. The public `register-account` Edge Function validates the ID through `check_portal_id_eligibility` and creates a confirmed Auth user; the database trigger `app.handle_new_user` is the authority for profile creation, base role assignment and roster claims.
@@ -106,7 +106,7 @@ src/
   pages/                  auth, student, requests, review, faculty, admin (12 pages), shared
 supabase/
   config.toml             function verify_jwt settings
-  migrations/             8 ordered SQL migrations (foundation → portal-ID identity)
+  migrations/             9 ordered SQL migrations (foundation → portal-ID identity → extra roll-number range)
   tests/shim.sql          test-only Supabase shim (auth/storage/roles) — never applied in production
   functions/
     _shared/              http, worker auth, portal identity, magic-byte validation, AI adapter,

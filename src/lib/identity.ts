@@ -12,7 +12,7 @@
 export const INTERNAL_AUTH_DOMAIN = 'portal.internal';
 export const DEFAULT_PORTAL_PASSWORD = 'aditya@1234';
 
-export const ROLL_NUMBER_PATTERN = /^25B11[A-Z]{2,4}[0-9]{3}$/;
+export const ROLL_NUMBER_PATTERN = /^(?:25B11[A-Z]{2,4}[0-9]{3}|25B11CSA(?:[0-9]|[1-9][0-9]))$/;
 export const STAFF_ID_PATTERN = /^[0-9]{1,4}$/;
 
 export type PortalIdKind = 'student' | 'staff';

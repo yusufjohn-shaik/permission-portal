@@ -18,7 +18,8 @@ beforeAll(async () => {
   await client.query(
     `insert into public.roster_entries (email, full_name, account_type, roll_number, department_id, section_id)
      values ('25b11cs001@portal.internal', 'Portal Student', 'student', '25B11CS001', $1, $2),
-            ('25b11cs002@portal.internal', 'Inactive Student', 'student', '25B11CS002', $1, $2)`,
+            ('25b11cs002@portal.internal', 'Inactive Student', 'student', '25B11CS002', $1, $2),
+            ('25b11csa42@portal.internal', 'CS-A Student', 'student', '25B11CSA42', $1, $2)`,
     [world.departments.cse, world.sections.cseA],
   );
   await client.query(
@@ -63,6 +64,14 @@ describe('Portal ID (roll number / employee ID) identity', () => {
     expect((await check('25B11CS999')).eligible).toBe(false);
     expect(String((await check('25B11CS999')).reason)).toMatch(/not on the college roster/i);
     expect(String((await check('25B11CS002')).reason)).toMatch(/inactive/i);
+    expect(await check('25B11CSA42')).toEqual({
+      eligible: true,
+      account_type: 'student',
+      full_name: 'CS-A Student',
+      reason: null,
+    });
+    expect(String((await check('25B11CSA00')).reason)).toMatch(/valid roll number/i);
+    expect(String((await check('25B11CSA100')).reason)).toMatch(/not on the college roster/i);
   });
 
   it('onboards a student by roll number, derives the internal identifier and claims the roster entry', async () => {
