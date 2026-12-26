@@ -7,6 +7,8 @@ import {
   formatDurationHours,
   formatTime,
   isoToZonedInput,
+  isValidHttpUrl,
+  normalizeHttpUrl,
   truncate,
   zonedInputToIso,
 } from '@/lib/utils';
@@ -75,5 +77,25 @@ describe('attendance treatment rules', () => {
   it('labels every request status', () => {
     expect(REQUEST_STATUS_LABELS.awaiting_dy_hod).toBe('Awaiting Deputy HoD');
     expect(REQUEST_STATUS_LABELS.approved).toBe('Approved');
+  });
+});
+
+
+describe('URL normalization', () => {
+  it('adds https:// when a user omits the scheme', () => {
+    expect(normalizeHttpUrl('unstop.com/hackathons/abc')).toBe('https://unstop.com/hackathons/abc');
+    expect(normalizeHttpUrl('  example.org  ')).toBe('https://example.org');
+    expect(normalizeHttpUrl('http://example.com')).toBe('http://example.com');
+    expect(normalizeHttpUrl('https://example.com?x=1')).toBe('https://example.com?x=1');
+    expect(normalizeHttpUrl('')).toBe('');
+    expect(normalizeHttpUrl('not a url')).toBe('not a url');
+  });
+
+  it('validates absolute http(s) URLs without whitespace', () => {
+    expect(isValidHttpUrl('https://example.com')).toBe(true);
+    expect(isValidHttpUrl('http://example.com/path?q=1')).toBe(true);
+    expect(isValidHttpUrl('https://')).toBe(false);
+    expect(isValidHttpUrl('not a url')).toBe(false);
+    expect(isValidHttpUrl('ftp://example.com')).toBe(false);
   });
 });

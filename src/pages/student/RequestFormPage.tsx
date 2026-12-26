@@ -10,6 +10,8 @@ import { fetchCategories, getRequestDetail, saveDraft, submitRequest, updateRequ
 import { usePublicSettingsQuery } from '@/hooks/useSettings';
 import {
   isoToZonedInput,
+  isValidHttpUrl,
+  normalizeHttpUrl,
   titleCase,
   zonedInputToIso,
 } from '@/lib/utils';
@@ -197,31 +199,48 @@ export function RequestFormPage({ mode }: { mode: 'new' | 'edit' }) {
     );
   }
 
-  const buildPayload = (): Record<string, unknown> => {
+  const buildPayload = (): { payload: Record<string, unknown>; validationError: string | null } => {
     const v = getValues();
     const custom: Record<string, string | boolean> = {};
+    let validationError: string | null = null;
     for (const [key, val] of Object.entries(v.custom_fields ?? {})) {
+      const field = selectedCategory?.fields.find((f) => f.field_key === key);
       if (typeof val === 'boolean') {
-        const field = selectedCategory?.fields.find((f) => f.field_key === key);
         // unchecked checkboxes are omitted unless explicitly defined as required
         if (val || field) custom[key] = val;
       } else if (typeof val === 'string' && val.trim() !== '') {
-        custom[key] = val.trim();
+        let text = val.trim();
+        if (field?.field_type === 'url') {
+          text = normalizeHttpUrl(text);
+          if (!isValidHttpUrl(text)) {
+            validationError =
+              validationError ?? `${field.label} must be a valid http(s) URL (for example https://example.com).`;
+          }
+        } else if (
+          field?.field_type === 'email' &&
+          !/^[^@\s]+@[^@\s]+\.[^@\s]+$/i.test(text)
+        ) {
+          validationError = validationError ?? `${field.label} must be a valid email address.`;
+        }
+        custom[key] = text;
       }
     }
     return {
-      permission_type_id: v.permission_type_id,
-      title: v.title.trim(),
-      reason: v.reason.trim(),
-      organizer: v.organizer.trim() || null,
-      event_name: v.event_name.trim() || null,
-      event_url: v.event_url.trim() || null,
-      venue: v.venue.trim() || null,
-      event_start_date: v.event_start_date || null,
-      event_end_date: v.event_end_date || null,
-      permission_start: zonedInputToIso(v.permission_start, tz),
-      permission_end: zonedInputToIso(v.permission_end, tz),
-      custom_fields: custom,
+      payload: {
+        permission_type_id: v.permission_type_id,
+        title: v.title.trim(),
+        reason: v.reason.trim(),
+        organizer: v.organizer.trim() || null,
+        event_name: v.event_name.trim() || null,
+        event_url: v.event_url.trim() || null,
+        venue: v.venue.trim() || null,
+        event_start_date: v.event_start_date || null,
+        event_end_date: v.event_end_date || null,
+        permission_start: zonedInputToIso(v.permission_start, tz),
+        permission_end: zonedInputToIso(v.permission_end, tz),
+        custom_fields: custom,
+      },
+      validationError,
     };
   };
 
@@ -261,9 +280,14 @@ export function RequestFormPage({ mode }: { mode: 'new' | 'edit' }) {
         return;
       }
     }
+    const { payload, validationError } = buildPayload();
+    if (validationError) {
+      setServerError(validationError);
+      toast.error(validationError);
+      return;
+    }
     setSavingAction(action);
     try {
-      const payload = buildPayload();
       let savedId = id;
       if (mode === 'edit' && id) {
         const saved = await updateRequest(id, payload);

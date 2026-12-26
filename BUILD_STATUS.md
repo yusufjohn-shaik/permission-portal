@@ -22,7 +22,7 @@ This file records what has been built and **actually verified**, both locally an
 | TypeScript (strict, project refs) | `npm run typecheck` | ✅ 0 errors |
 | ESLint | `npm run lint` | ✅ 0 errors, 18 warnings (non-blocking) |
 | Production build | `npm run build` | ✅ built (JS ~729 kB / ~213 kB gzip, CSS ~44 kB / ~8.6 kB gzip) |
-| Unit tests | `npm run test:unit` | ✅ 10 files, 74 tests passed |
+| Unit tests | `npm run test:unit` | ✅ 10 files, 76 tests passed |
 | Database integration tests | `npm run test:db` | ✅ 8 files, 93 tests passed (local PostgreSQL 18.3 on 55432) |
 | Live Supabase DB migrations | `supabase db push --remote` | ✅ 9/9 applied |
 | Live Edge Functions (Deno) | deployed via CLI | ✅ 6 deployed; `register-account`, `send-notification`, `process-evidence-deletions` exercised live; upload/analyze/get-url require a student/evidence session for end-to-end QA |
@@ -74,7 +74,7 @@ This file records what has been built and **actually verified**, both locally an
 * `supabase/config.toml` pins `verify_jwt` per function.
 * `_shared/`: `http.ts`, `worker-auth.ts`, `portal-identity.ts`, `file-validation.ts`, `ai.ts`, `email-templates.ts`, `resend.ts`, `evidence-analysis.ts`, `deletion-processor.ts`, `notification-processor.ts`, `supabase.ts`.
 * Entrypoints: `register-account`, `create-upload-url`, `analyze-evidence`, `get-evidence-url`, `process-evidence-deletions`, `send-notification`.
-* Unit tests (`tests/unit/`, 10 files / 74 tests): portal identity, timezone/format helpers, magic-byte validation/hash/base64, AI adapters/normalisation, email templates/escaping, worker auth constant-time checks, evidence analysis orchestration, deletion processor, notification processor, Resend adapter.
+* Unit tests (`tests/unit/`, 10 files / 76 tests): portal identity, timezone/format helpers, magic-byte validation/hash/base64, AI adapters/normalisation, email templates/escaping, worker auth constant-time checks, evidence analysis orchestration, deletion processor, notification processor, Resend adapter.
 
 ### Phase 5 — Documentation ✅
 * `README.md`, `BUILD_STATUS.md`, `docs/DEPLOYMENT.md`, `docs/ARCHITECTURE.md`, `docs/SECURITY.md`, `.env.example`.

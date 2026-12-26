@@ -155,7 +155,7 @@ Files under `supabase/functions/_shared/` are dependency-free (except `supabase.
 ## 8. Testing strategy
 
 * **Database integration tests** (`tests/db/`, 88 tests): each suite creates its own scratch database, applies the shim + all migrations, and seeds a college world. Actions run as `authenticated`/`anon`/`service_role` via `SET LOCAL ROLE` and `request.jwt.claim.sub`. Suites cover workflow (13), onboarding (13), security/RLS (25), evidence lifecycle (14), attendance (10), timetable/sessions/visibility (8), worker RPCs (5).
-* **Unit tests** (`tests/unit/`, 74 tests): timezone/format helpers, portal identity helpers, magic-byte validation and hashing, AI adapter/normalisation (mock fetch), email templates/escaping, worker auth, evidence-analysis orchestration, deletion processor, notification processor, Resend adapter.
+* **Unit tests** (`tests/unit/`, 76 tests): timezone/format helpers, portal identity helpers, magic-byte validation and hashing, AI adapter/normalisation (mock fetch), email templates/escaping, worker auth, evidence-analysis orchestration, deletion processor, notification processor, Resend adapter.
 * **Static checks:** `tsc -b` (strict, noUnusedLocals/Parameters), ESLint (react-hooks, react-refresh, typescript-eslint), `vite build`.
 
 ## 9. Design trade-offs & extensions

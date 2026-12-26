@@ -178,6 +178,20 @@ export function formatDurationHours(hours: number | string | null | undefined): 
   return rem > 0 ? `${days} d ${rem} h` : `${days} day${days === 1 ? '' : 's'}`;
 }
 
+/** Ensure a user-entered URL has an http(s) scheme (e.g. unstop.com -> https://unstop.com). */
+export function normalizeHttpUrl(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (/\s/.test(trimmed)) return trimmed;
+  return `https://${trimmed.replace(/^\/+/, '')}`;
+}
+
+/** True when the value is an absolute http(s) URL without whitespace. */
+export function isValidHttpUrl(value: string): boolean {
+  return /^https?:\/\/[^\s]+$/i.test(value.trim());
+}
+
 /** Extract a human-friendly message from Supabase/Postgres/Edge Function errors. */
 export function errorMessage(error: unknown): string {
   if (!error) return 'Something went wrong. Please try again.';
@@ -196,7 +210,7 @@ export function errorMessage(error: unknown): string {
 
 function translateDbError(message: string): string {
   const map: Array<[RegExp, string]> = [
-    [/Invalid login credentials/i, 'Incorrect email or password.'],
+    [/Invalid login credentials/i, 'Incorrect roll number/employee ID or password.'],
     [/Email not confirmed/i, 'Please verify your email address before signing in. Check your inbox for the verification link.'],
     [/User already registered/i, 'An account with this email already exists. Try signing in instead.'],
     [/Failed to fetch|NetworkError|Load failed/i, 'Unable to reach the server. Check your internet connection and try again.'],

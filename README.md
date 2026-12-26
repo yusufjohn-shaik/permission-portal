@@ -4,7 +4,7 @@ A production-oriented permission portal for colleges: students request permissio
 
 Built with **React + TypeScript + Vite + Tailwind CSS v4 + TanStack Query + React Hook Form + Zod** on the frontend and **Supabase (PostgreSQL, Auth, Storage, Edge Functions, Realtime, pg_cron/pg_net)** on the backend.
 
-> **Status:** database schema, RLS, workflow RPCs, 93 database integration tests, 74 unit tests, the frontend (auth, student, review, faculty and admin areas) and six Edge Function entrypoints are implemented and pass `typecheck`, `lint`, `build` and local PostgreSQL tests. The Supabase backend (migrations, functions, portal-ID registration, admin bootstrap, Vault/cron workers) and Vercel frontend are deployed and live; see [BUILD_STATUS.md](./BUILD_STATUS.md) for verified checks and remaining optional integrations (AI provider / Resend keys).
+> **Status:** database schema, RLS, workflow RPCs, 93 database integration tests, 76 unit tests, the frontend (auth, student, review, faculty and admin areas) and six Edge Function entrypoints are implemented and pass `typecheck`, `lint`, `build` and local PostgreSQL tests. The Supabase backend (migrations, functions, portal-ID registration, admin bootstrap, Vault/cron workers) and Vercel frontend are deployed and live; see [BUILD_STATUS.md](./BUILD_STATUS.md) for verified checks and remaining optional integrations (AI provider / Resend keys).
 
 ---
 
@@ -118,7 +118,7 @@ supabase/
     process-evidence-deletions/  cron worker for private evidence deletion
     send-notification/    cron worker for the email outbox
 tests/
-  unit/                   74 unit tests (10 files)
+  unit/                   76 unit tests (10 files)
   db/                     93 portal-ID, onboarding, workflow, security, evidence,
                           attendance, timetable and worker integration tests (8 files)
 scripts/db/reset.ts       rebuild a local dev/test database
